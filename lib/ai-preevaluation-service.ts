@@ -149,7 +149,12 @@ async function findReusableAttempt(servicePb: Awaited<ReturnType<typeof createSe
   const statuses = reuseCompleted ? '(status = "processing" || status = "completed")' : 'status = "processing"';
   try {
     const record = await servicePb.collection('ai_preevaluations').getFirstListItem<AIPreevaluationAttempt>(
-      servicePb.filter(`delivery = {:deliveryId} && ${evidence}${publicationMatch} && configVersion = {:configVersion} && ${statuses}`, { deliveryId, commitSha, configVersion, sourceDigest, submissionVersion, publicationReference }), { sort: '-created' },
+      servicePb.filter(`delivery = {:deliveryId} && ${evidence}${publicationMatch} && configVersion = {:configVersion} && ${statuses}`, {
+        deliveryId, commitSha, configVersion,
+        sourceDigest: sourceDigest ?? null,
+        submissionVersion: submissionVersion ?? null,
+        publicationReference: publicationReference ?? null,
+      }), { sort: '-created' },
     );
     if (record.status === 'completed') return record;
     const updated = Date.parse(record.updated || record.created);

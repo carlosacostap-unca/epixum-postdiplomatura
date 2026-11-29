@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import PocketBase from 'pocketbase';
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'teacher-1', role: 'docente' } as { id: string; role: string } | null,
@@ -67,7 +68,7 @@ describe('autorización previa a efectos externos', () => {
     mocks.attemptCreate.mockReset();
     mocks.attemptUpdate.mockReset();
     mocks.serviceClient.mockReset().mockImplementation(async () => ({
-      filter: (value: string) => value,
+      filter: new PocketBase('https://example.invalid').filter,
       collection: (name: string) => ({
         getOne: vi.fn(async () => {
           if (name === 'assignments') return { id: 'assignment-a', course: 'course-a', title: 'TP' };
