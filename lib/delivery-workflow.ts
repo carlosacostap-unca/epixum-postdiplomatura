@@ -154,7 +154,7 @@ export function currentPublishedEvaluation(delivery: Delivery): DeliveryPublishe
     || typeof delivery.feedback !== 'string'
   ) return undefined;
   return {
-    ...(typeof delivery.grade === 'number' && Number.isFinite(delivery.grade) ? { grade: delivery.grade } : {}),
+    ...(!delivery.evaluationWithoutGrade && typeof delivery.grade === 'number' && Number.isFinite(delivery.grade) ? { grade: delivery.grade } : {}),
     feedback: delivery.feedback,
     verdict: delivery.verdict,
     evaluatedAt: workflow.evaluatedAt || delivery.updated,

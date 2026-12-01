@@ -1239,11 +1239,11 @@ export async function updateDeliveryEvaluation(
 
     const now = new Date().toISOString();
     await servicePb.collection('deliveries').update(deliveryId, {
-      grade,
-      feedback,
-      verdict: verdict || '',
-      aiEvaluationDraft: null,
-      evaluationWithoutGrade: grade === null,
+      grade: status === 'published' ? grade : null,
+      feedback: status === 'published' ? feedback : '',
+      verdict: status === 'published' ? verdict : '',
+      aiEvaluationDraft: status === 'draft' ? { version: workflow.submissionVersion, feedback, grade, verdict: verdict || '' } : null,
+      evaluationWithoutGrade: status === 'published' && grade === null,
       status,
       evaluatedVersion: status === 'published' ? workflow.submissionVersion : workflow.evaluatedVersion,
       evaluatedAt: status === 'published' ? now : '',

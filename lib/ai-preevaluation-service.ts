@@ -19,6 +19,7 @@ import { DocumentEvidenceError, prepareDocumentEvidence, submissionReferenceHash
 import { normalizeDeliveryWorkflow } from './delivery-workflow';
 import { buildAIPreevaluationFeedback } from './ai-preevaluation-report';
 import { currentPreevaluationFilter } from './ai-preevaluation-attempts';
+import { saveAutomaticDeliveryEvaluation } from './automatic-delivery-evaluation';
 import type { ResponseInputFile } from 'openai/resources/responses/responses';
 import {
   isGithubDeliverySubmission,
@@ -212,7 +213,7 @@ export async function automaticallyPreevaluateDelivery(pb: PocketBase, deliveryI
   if (!generated.success) return generated;
   const { attempt } = generated;
   const mode = attempt.automationMode ?? (attempt.autoPublish ? 'publish' : 'review');
-  if ((mode !== 'publish' && mode !== 'draft') || attempt.status !== 'completed' || !attempt.result || attempt.adoptedAt) return generated;
+  if ((mode !== 'publish' && mode !== 'draft') || attempt.status !== 'completed' || !attempt.result || attempt.adoptedAt || !attempt.submissionVersion) return generated;
   if (attempt.errorMessage && Date.parse(attempt.updated) > Date.now() - AUTOMATIC_RETRY_MS) return generated;
   const status = mode === 'publish' ? 'published' : 'draft';
   try {
@@ -225,11 +226,10 @@ export async function automaticallyPreevaluateDelivery(pb: PocketBase, deliveryI
       if ((await prepareDocumentEvidence(delivery)).sourceDigest !== attempt.sourceDigest) return generated;
     } else if (!isGithubDeliverySubmission(submission) || submission.commitSha !== attempt.commitSha) return generated;
     const feedback = buildAIPreevaluationFeedback({ ...attempt, result: attempt.result, automaticPublication: status === 'published' });
-    const saved = await pb.send<{ applied?: boolean; published: boolean }>('/api/epixum/publish-ai-evaluation', { method: 'POST', body: {
-      attemptId: attempt.id, deliveryId, version: attempt.submissionVersion, repositoryUrl: delivery.repositoryUrl, status,
+    await saveAutomaticDeliveryEvaluation(pb, delivery, {
+      attemptId: attempt.id, version: attempt.submissionVersion, configVersion: attempt.configVersion, status,
       feedback, grade: attempt.result.suggestedGrade, verdict: attempt.result.verdict,
-    } });
-    if (status === 'draft' && typeof saved.applied !== 'boolean') throw new Error('PocketBase no admite el borrador automático.');
+    });
     return generated;
   } catch {
     const error = status === 'published'

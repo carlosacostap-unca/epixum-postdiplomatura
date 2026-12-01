@@ -77,6 +77,12 @@ export interface DeliveryFile {
 }
 
 export type AIVerdict = 'Aprobado' | 'Desaprobado' | 'Corregir y reenviar';
+export interface DeliveryEvaluationDraft {
+  version: number;
+  feedback: string;
+  grade: number | null;
+  verdict: AIVerdict | '';
+}
 export type GithubCaptureSource = 'student-submission' | 'student-update' | 'legacy-first-evaluation';
 
 export interface GithubDeliverySnapshot {
@@ -128,6 +134,7 @@ export interface Delivery extends BaseModel {
   student: string;
   repositoryUrl: string; // JSON DeliverySubmission data or a legacy file reference
   grade?: number;
+  evaluationWithoutGrade?: boolean;
   feedback?: string;
   verdict?: AIVerdict;
   status?: 'pending' | 'draft' | 'published';
@@ -334,6 +341,7 @@ export type AIPreevaluationErrorCategory =
   | 'unknown';
 
 export interface AIPreevaluationAttempt extends BaseModel {
+  automaticDraft?: DeliveryEvaluationDraft;
   course: string;
   assignment: string;
   delivery: string;

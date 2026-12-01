@@ -54,7 +54,7 @@ En la configuración de IA del TP, el docente elige entre solicitar cada preeval
 
 La sección **Fallos de preevaluación automática** del panel docente muestra el motivo y enlaza a la entrega para reintentar o evaluar manualmente. Al guardar un borrador o publicar, el servidor comprueba la versión de la entrega, la configuración vigente y que siga pendiente.
 
-En una instancia que ya tiene configurada la preevaluación, aplicar `npm run schema:ai-preevaluation -- --automation-only`. Este modo agrega los campos de automatización y conserva las reglas de acceso de la instancia. Instalar el archivo `pb_hooks/publish-ai-evaluation.pb.js` en el directorio de hooks de PocketBase y reiniciar ese servicio antes de desplegar Next.js. El hook guarda el borrador automático en un campo privado y prepara su lectura para docentes asignados y administradores.
+En una instancia que ya tiene configurada la preevaluación, aplicar `npm run schema:ai-preevaluation -- --automation-only` antes de desplegar Next.js. El proceso de Next.js usa la API de lotes de PocketBase para guardar la evaluación y registrar su adopción en una sola transacción. La migración habilita las escrituras condicionales para una cuenta interna de servicio y conserva los permisos de lectura vigentes. El borrador automático se guarda en el intento privado de IA y Next.js lo muestra en la revisión docente.
 
 ## Procedimiento del curso piloto
 

@@ -7,9 +7,14 @@ import { cookies } from 'next/headers';
 import { extractEnrolledCourses } from './student-learning';
 import { filterContentForCourseMode, groupContentByWeek, isWeekEffectivelyVisible, unassignedContent } from './course-weeks';
 import { buildUserParticipationSummaries } from './user-participations';
-import type { AIPreevaluationAttempt, CourseModule } from '@/types';
+import type { AIPreevaluationAttempt, CourseModule, DeliveryEvaluationDraft } from '@/types';
 import { canSubmitAssignment } from './assignment-deadline';
 import { currentPreevaluationFilter } from './ai-preevaluation-attempts';
+import { normalizeDeliveryWorkflow } from './delivery-workflow';
+import { teacherCanManageCourse } from './teacher-scope';
+import { createServiceClient } from './pocketbase-service';
+
+const getDeliveryDraftService = cache(createServiceClient);
 
 // Helper to create client with token for cached functions
 const createClientWithToken = (token: string | undefined) => {
@@ -556,11 +561,53 @@ export async function getDeliveries(assignmentId: string) {
          expand: 'student',
      });
      
-     return records;
+     const deliveries = records.map(withoutAbsentGrade);
+     if (!deliveries.some(record => record.status === 'draft')) return deliveries;
+     try {
+       return await loadTeacherDeliveryDrafts(pb, assignmentId, deliveries);
+     } catch {
+       console.error('No se pudieron leer los borradores de evaluación.');
+       return deliveries;
+     }
    } catch (error) {
      console.error('Error fetching deliveries:', error);
      return [];
    }
+}
+
+function withoutAbsentGrade(delivery: Delivery): Delivery {
+  return delivery.evaluationWithoutGrade ? { ...delivery, grade: undefined } : delivery;
+}
+
+async function loadTeacherDeliveryDrafts(pb: PocketBase, assignmentId: string, deliveries: Delivery[]) {
+  const user = pb.authStore.record;
+  if (!user) return deliveries;
+  const assignment = await pb.collection('assignments').getOne<Assignment>(assignmentId, { expand: 'course', fields: 'id,expand.course.id,expand.course.teachers' });
+  const course = assignment.expand?.course;
+  if (!course || !teacherCanManageCourse(course, { id: user.id, role: user.role })) return deliveries;
+
+  const service = await getDeliveryDraftService();
+  const match = pb.filter('assignment = {:id}', { id: assignmentId });
+  const [privateDrafts, automaticDrafts] = await Promise.all([
+    service.collection('deliveries').getFullList<{ id: string; aiEvaluationDraft?: DeliveryEvaluationDraft }>({
+      filter: `${match} && status = "draft"`, fields: 'id,aiEvaluationDraft',
+    }),
+    pb.collection('ai_preevaluations').getFullList<Pick<AIPreevaluationAttempt, 'delivery' | 'automaticDraft'>>({
+      filter: `${match} && adoptedAs = "draft"`, sort: 'created,id', fields: 'delivery,automaticDraft',
+    }),
+  ]);
+  const drafts = new Map<string, DeliveryEvaluationDraft>();
+  for (const { delivery, automaticDraft } of automaticDrafts) {
+    if (automaticDraft) drafts.set(`${delivery}:${automaticDraft.version}`, automaticDraft);
+  }
+  for (const { id, aiEvaluationDraft } of privateDrafts) {
+    if (aiEvaluationDraft) drafts.set(`${id}:${aiEvaluationDraft.version}`, aiEvaluationDraft);
+  }
+  return deliveries.map(delivery => {
+    if (delivery.status !== 'draft') return delivery;
+    const draft = drafts.get(`${delivery.id}:${normalizeDeliveryWorkflow(delivery).submissionVersion}`);
+    return draft ? { ...delivery, grade: draft.grade ?? undefined, feedback: draft.feedback, verdict: draft.verdict || undefined } : delivery;
+  });
 }
 
 export async function getUserDelivery(assignmentId: string, userId: string) {
@@ -569,7 +616,7 @@ export async function getUserDelivery(assignmentId: string, userId: string) {
     const record = await pb.collection('deliveries').getFirstListItem<Delivery>(
         `assignment = "${assignmentId}" && student = "${userId}"`
     );
-    return record;
+    return record.status === 'published' ? withoutAbsentGrade(record) : { ...record, grade: undefined, feedback: undefined, verdict: undefined };
   } catch {
     // It's normal to not have a delivery yet
     return null;
@@ -582,7 +629,7 @@ export async function getDeliveryById(deliveryId: string) {
     const record = await pb.collection('deliveries').getOne<Delivery>(deliveryId, {
         expand: 'student',
     });
-    return record;
+    return withoutAbsentGrade(record);
   } catch (error) {
     console.error('Error fetching delivery by ID:', error);
     return null;

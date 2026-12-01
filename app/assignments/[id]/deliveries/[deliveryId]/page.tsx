@@ -39,7 +39,9 @@ export default async function DeliveryDetailsPage({ params, searchParams }: { pa
   if (!course) return notFound();
   if (!isAdmin(user) && !isAssignedTeacher(course, user.id)) redirect("/docentes");
   const reviewContext = parseReviewContext(await searchParams);
-  const queue = reviewQueue(await getDeliveries(assignment.id), assignment.id, delivery.id, reviewContext);
+  const reviewDeliveries = await getDeliveries(assignment.id);
+  const savedEvaluation = reviewDeliveries.find(item => item.id === delivery.id) ?? delivery;
+  const queue = reviewQueue(reviewDeliveries, assignment.id, delivery.id, reviewContext);
   const currentIndex = queue.findIndex(item => item.id === delivery.id);
   const navigationLink = (index: number) => {
     const item = queue[index];
@@ -101,10 +103,10 @@ export default async function DeliveryDetailsPage({ params, searchParams }: { pa
             captureSource={isGithubDeliverySubmission(submission) ? submission.captureSource : undefined}
             providerStatus={providerStatus}
             initialAttempt={initialAttempt}
-            initialGrade={delivery.grade}
-            initialFeedback={delivery.feedback}
-            initialVerdict={delivery.verdict}
-            initialStatus={delivery.status}
+            initialGrade={savedEvaluation.grade}
+            initialFeedback={savedEvaluation.feedback}
+            initialVerdict={savedEvaluation.verdict}
+            initialStatus={savedEvaluation.status}
           />
     </ReviewWorkspace>
   </div>;

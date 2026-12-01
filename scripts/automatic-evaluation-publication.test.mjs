@@ -1,122 +1,70 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
+import { applyAIEvaluationWorkerSchema, AUTOMATIC_ATTEMPT_UPDATE_RULE, AUTOMATIC_DELIVERY_UPDATE_RULE, workerId } from './ai-evaluation-worker-schema.mjs';
 
-const hook = readFileSync(new URL('../pb_hooks/publish-ai-evaluation.pb.js', import.meta.url), 'utf8');
-const result = { verdict: 'Aprobado', suggestedGrade: 8 };
-
-function publish(change = () => {}, status = 'published') {
-  const records = {
-    deliveries: { id: 'delivery', assignment: 'tp', repositoryUrl: 'evidence', submissionVersion: 2, status: 'pending' },
-    assignments: { id: 'tp', course: 'course' },
-    courses: { id: 'course', aiPreevaluationEnabled: true },
-    assignment_ai_configs: { id: 'config', active: true, autoPublish: true, version: 3 },
-    ai_preevaluations: { id: 'attempt', delivery: 'delivery', assignment: 'tp', course: 'course', submissionVersion: 2, configVersion: 3, status: 'completed', result: JSON.stringify(result) },
-  };
-  change(records);
-  const saved = [];
-  const record = data => ({
-    id: data.id, getBool: key => Boolean(data[key]), getInt: key => Number(data[key] || 0),
-    getString: key => String(data[key] ?? ''), set: (key, value) => { data[key] = value; },
-    collection: () => ({ fields: { getByName: name => name === 'aiEvaluationDraft' } }),
-  });
-  const tx = {
-    findRecordById: (name, id) => { assert.equal(records[name].id, id); return record(records[name]); },
-    findFirstRecordByFilter: name => record(records[name]), save: item => saved.push(item.id),
-  };
-  const event = {
-    app: { runInTransaction: callback => callback(tx) },
-    requestInfo: () => ({ body: { attemptId: 'attempt', deliveryId: 'delivery', version: 2, repositoryUrl: 'evidence', feedback: 'Buen trabajo.', grade: 8, verdict: 'Aprobado', status } }),
-    json: (_, value) => value,
-  };
-  vm.runInNewContext(hook, {
-    onRecordEnrich: () => {},
-    $apis: { requireSuperuserAuth: () => 'superuser' },
-    routerAdd: (method, path, handler, auth) => {
-      assert.equal(method, 'POST');
-      assert.equal(path, '/api/epixum/publish-ai-evaluation');
-      assert.equal(auth, 'superuser');
-      handler(event);
-      handler(event);
+function fixture({ batch = { enabled: true, maxRequests: 200, timeout: 3 }, updateRule = null } = {}) {
+  const records = new Map();
+  const schema = new Map([
+    ['deliveries', { id: 'deliveries', name: 'deliveries', fields: [{ name: 'grade', type: 'number' }], updateRule, viewRule: 'student = @request.auth.id' }],
+    ['ai_preevaluations', { id: 'ai_preevaluations', name: 'ai_preevaluations', fields: [], updateRule: null, viewRule: 'course.teachers.id ?= @request.auth.id' }],
+  ]);
+  const missing = () => Object.assign(new Error('Not found'), { status: 404 });
+  const operations = [];
+  const pb = {
+    settings: {
+      getAll: async () => ({ batch }),
+      update: async settings => { batch = settings.batch; operations.push('batch'); },
     },
-  });
-  return { saved, records };
+    collections: {
+      getOne: async name => { if (!schema.has(name)) throw missing(); return schema.get(name); },
+      create: async data => { schema.set(data.name, data); operations.push('create schema'); },
+      update: async (id, data) => { schema.set(id, { ...schema.get(id), ...data }); operations.push(id); },
+    },
+    collection: () => ({
+      getOne: async id => { if (!records.has(id)) throw missing(); return records.get(id); },
+      create: async data => { records.set(data.id, data); operations.push('create worker'); },
+    }),
+  };
+  return { pb, schema, operations, getBatch: () => batch };
 }
 
-test('publica una sola vez y registra la adopción automática', () => {
-  const { saved, records } = publish();
-  assert.deepEqual(saved, ['delivery', 'attempt']);
-  assert.equal(records.deliveries.evaluatedVersion, 2);
-  assert.equal(records.deliveries.feedback, 'Buen trabajo.');
-  assert.equal(records.deliveries.grade, 8);
-  assert.equal(records.deliveries.status, 'published');
-  assert.equal(records.ai_preevaluations.adoptedBy, '');
+test('habilita únicamente las escrituras condicionales de la cuenta de servicio y conserva las lecturas', async () => {
+  const { pb, schema, operations } = fixture();
+  await applyAIEvaluationWorkerSchema(pb);
+  await applyAIEvaluationWorkerSchema(pb);
+  const delivery = schema.get('deliveries');
+  const attempt = schema.get('ai_preevaluations');
+  assert.deepEqual(operations, ['create schema', 'create worker', 'deliveries', 'ai_preevaluations']);
+  assert.equal(delivery.viewRule, 'student = @request.auth.id');
+  assert.equal(attempt.viewRule, 'course.teachers.id ?= @request.auth.id');
+  assert.equal(schema.get('ai_evaluation_workers').authRule, null);
+  assert.equal(schema.get('ai_evaluation_workers').createRule, null);
+  assert.equal(delivery.updateRule, AUTOMATIC_DELIVERY_UPDATE_RULE);
+  assert.equal(attempt.updateRule, AUTOMATIC_ATTEMPT_UPDATE_RULE);
+  for (const rule of [delivery.updateRule, attempt.updateRule]) {
+    assert.ok(rule.includes(`@request.auth.id = "${workerId}"`));
+    assert.ok(rule.includes('@request.auth.evaluationWorker = true'));
+    assert.ok(rule.includes('@request.context = "batch"'));
+  }
 });
 
-test('guarda el borrador en el campo privado y conserva la versión evaluada anterior', () => {
-  const { saved, records } = publish(records => {
-    records.assignment_ai_configs.automationMode = 'draft';
-    records.assignment_ai_configs.autoPublish = false;
-    records.deliveries.evaluatedVersion = 1;
-  }, 'draft');
-  assert.deepEqual(saved, ['delivery', 'attempt']);
-  assert.equal(records.deliveries.status, 'draft');
-  assert.equal(records.deliveries.evaluatedVersion, 1);
-  assert.equal(records.deliveries.feedback, undefined);
-  assert.equal(records.deliveries.grade, undefined);
-  assert.equal(records.deliveries.aiEvaluationDraft.feedback, 'Buen trabajo.');
-  assert.equal(records.ai_preevaluations.adoptedAs, 'draft');
+test('comprueba la entrega pendiente, la evidencia, el modo, la rúbrica y la adopción en el lote', () => {
+  for (const invariant of ['status = "pending"', '@request.body.submissionVersion = submissionVersion', '@request.body.repositoryUrl = repositoryUrl', 'aiPreevaluationEnabled = true', '@request.query.expectedConfig', 'automationMode ?= "draft"', 'automationMode ?= "publish"']) {
+    assert.ok(AUTOMATIC_DELIVERY_UPDATE_RULE.includes(invariant));
+  }
+  for (const invariant of ['status = "completed"', 'adoptedAs = ""', '@request.query.expectedDelivery = delivery', 'delivery.submissionVersion = submissionVersion']) {
+    assert.ok(AUTOMATIC_ATTEMPT_UPDATE_RULE.includes(invariant));
+  }
 });
 
-test('la respuesta de una entrega proyecta el borrador solo al docente asignado o al administrador', () => {
-  vm.runInNewContext(hook, {
-    $apis: { requireSuperuserAuth: () => {} }, routerAdd: () => {},
-    onRecordEnrich: (handler, collection) => {
-      assert.equal(collection, 'deliveries');
-      for (const [id, role, allowed] of [['assigned', 'estudiante', true], ['owner', 'estudiante', false], ['foreign', 'docente', false], ['admin', 'admin', true]]) {
-        const fields = { status: 'draft', assignment: 'assignment', submissionVersion: 2, aiEvaluationDraft: JSON.stringify({ version: 2, ...result, grade: 8, feedback: 'Privado' }) };
-        const hidden = [];
-        let nextCalled = false;
-        handler({
-          requestInfo: { auth: { id, getString: () => role }, hasSuperuserAuth: () => false },
-          app: { findRecordById: name => name === 'assignments' ? { getString: () => 'course' } : { getStringSlice: () => ['assigned'] } },
-          record: {
-            getBool: key => Boolean(fields[key]), getString: key => String(fields[key] ?? ''), getInt: key => Number(fields[key] || 0),
-            set: (key, value) => { fields[key] = value; }, hide: (...keys) => hidden.push(...keys),
-          },
-          next: () => { nextCalled = true; },
-        });
-        assert.equal(nextCalled, true);
-        assert.equal(fields.feedback, allowed ? 'Privado' : undefined);
-        assert.equal(hidden.includes('feedback'), !allowed);
-      }
-    },
-  });
+test('rechaza escrituras preexistentes inesperadas sin cambiar permisos', async () => {
+  const { pb, operations } = fixture({ updateRule: 'existing rule' });
+  await assert.rejects(applyAIEvaluationWorkerSchema(pb), /Regla de escritura inesperada/);
+  assert.deepEqual(operations, []);
 });
 
-test('distingue una evaluación sin nota de una nota cero en la respuesta', () => {
-  vm.runInNewContext(hook, {
-    $apis: { requireSuperuserAuth: () => {} }, routerAdd: () => {},
-    onRecordEnrich: handler => {
-      for (const withoutGrade of [true, false]) {
-        const hidden = [];
-        handler({ record: { getString: () => 'published', getBool: () => withoutGrade, hide: key => hidden.push(key) }, next: () => {} });
-        assert.equal(hidden.includes('grade'), withoutGrade);
-      }
-    },
-  });
+test('habilita lotes donde faltan y conserva los límites configurados', async () => {
+  const { pb, getBatch } = fixture({ batch: { enabled: false, maxRequests: 50, timeout: 2 } });
+  await applyAIEvaluationWorkerSchema(pb);
+  assert.deepEqual(getBatch(), { enabled: true, maxRequests: 50, timeout: 2 });
 });
-
-for (const [collection, field, value] of [
-  ['courses', 'aiPreevaluationEnabled', false], ['assignment_ai_configs', 'active', false],
-  ['assignment_ai_configs', 'autoPublish', false], ['assignment_ai_configs', 'version', 4],
-  ['assignment_ai_configs', 'automationMode', 'draft'], ['assignment_ai_configs', 'automationMode', 'manual'],
-  ['deliveries', 'status', 'draft'], ['deliveries', 'status', 'published'],
-  ['deliveries', 'submissionVersion', 3], ['deliveries', 'repositoryUrl', 'replacement'],
-  ['ai_preevaluations', 'status', 'failed'],
-]) {
-  test(`omite la publicación con ${collection}.${field} = ${value}`, () => {
-    assert.deepEqual(publish(records => { records[collection][field] = value; }).saved, []);
-  });
-}

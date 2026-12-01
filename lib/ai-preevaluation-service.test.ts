@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   openaiParse: vi.fn(),
   attemptCreate: vi.fn(),
   attemptUpdate: vi.fn(),
+  batchUpdate: vi.fn(),
+  batchSend: vi.fn(),
   processing: null as Record<string, unknown> | null,
   deliveryStatus: 'pending',
   repositoryUrl: JSON.stringify({ type: 'url', url: 'https://github.com/epixum/tp' }),
@@ -67,6 +69,8 @@ describe('autorización previa a efectos externos', () => {
     mocks.openaiParse.mockReset();
     mocks.attemptCreate.mockReset();
     mocks.attemptUpdate.mockReset();
+    mocks.batchUpdate.mockReset();
+    mocks.batchSend.mockReset().mockResolvedValue([]);
     mocks.serviceClient.mockReset().mockImplementation(async () => ({
       filter: new PocketBase('https://example.invalid').filter,
       collection: (name: string) => ({
@@ -83,6 +87,10 @@ describe('autorización previa a efectos externos', () => {
         }),
         create: mocks.attemptCreate,
         update: name === 'ai_preevaluations' ? mocks.attemptUpdate : vi.fn(),
+        impersonate: vi.fn(async () => ({ createBatch: () => ({
+          collection: (collection: string) => ({ update: (...args: unknown[]) => mocks.batchUpdate(collection, ...args) }),
+          send: mocks.batchSend,
+        }) })),
       }),
     }));
   });
@@ -111,11 +119,17 @@ describe('autorización previa a efectos externos', () => {
       mocks.config = { active: true, automationMode, version: 2, criteria: [{ id: 'c1', title: 'Calidad', description: 'Argumentación', weight: null }], requiredChecks: [], allowedVerdicts: ['Aprobado'], gradeEnabled: false };
       mocks.processing = { id: 'prior-report', status: 'completed', configSnapshot: { ...mocks.config, studentFeedbackMode: 'message_only' }, configVersion: 2, submissionVersion: 1, commitSha: sha, result: { suggestedGrade: null, verdict: 'Aprobado', proposedMessage: 'Bien fundamentado.' } };
       const service = await mocks.serviceClient();
-      service.send = vi.fn().mockResolvedValue({ applied: true, published: automationMode === 'publish' });
       expect((await automaticallyPreevaluateDelivery(service, 'delivery0000001')).success).toBe(automationMode !== 'manual');
       if (automationMode === 'draft' || automationMode === 'publish') {
-        expect(service.send).toHaveBeenCalledWith('/api/epixum/publish-ai-evaluation', expect.objectContaining({ body: expect.objectContaining({ status: automationMode === 'draft' ? 'draft' : 'published', feedback: 'Bien fundamentado.', grade: null, verdict: 'Aprobado' }) }));
-      } else expect(service.send).not.toHaveBeenCalled();
+        expect(mocks.batchUpdate).toHaveBeenCalledWith('deliveries', 'delivery0000001', expect.objectContaining({ status: automationMode === 'draft' ? 'draft' : 'published' }), { query: { expectedConfig: 2 } });
+        const feedback = { feedback: 'Bien fundamentado.', grade: null, verdict: 'Aprobado' };
+        if (automationMode === 'draft') {
+          expect(mocks.batchUpdate).toHaveBeenCalledWith('ai_preevaluations', 'prior-report', expect.objectContaining({ adoptedAs: 'draft', automaticDraft: { version: 1, ...feedback } }), { query: { expectedConfig: 2, expectedDelivery: 'delivery0000001' } });
+        } else {
+          expect(mocks.batchUpdate).toHaveBeenCalledWith('deliveries', 'delivery0000001', expect.objectContaining({ ...feedback, evaluationWithoutGrade: true }), expect.anything());
+        }
+        expect(mocks.batchSend).toHaveBeenCalledOnce();
+      } else expect(mocks.batchSend).not.toHaveBeenCalled();
       expect(mocks.openaiParse).not.toHaveBeenCalled();
     } finally { vi.unstubAllEnvs(); }
   });
@@ -141,7 +155,7 @@ describe('autorización previa a efectos externos', () => {
     mocks.processing = { id: 'prior-report', status: 'completed', configSnapshot: mocks.config, configVersion: 2, submissionVersion: 1, commitSha: sha, result: { suggestedGrade: null, verdict: 'Aprobado', proposedMessage: 'Bien fundamentado.' } };
     mocks.attemptUpdate.mockImplementation(async (_id, data) => ({ ...mocks.processing, ...data }));
     const service = await mocks.serviceClient();
-    service.send = vi.fn().mockRejectedValue(new Error('database unavailable'));
+    mocks.batchSend.mockRejectedValue(new Error('database unavailable'));
     const outcome = await automaticallyPreevaluateDelivery(service, 'delivery0000001');
     expect(outcome).toMatchObject({ success: false, attempt: { status: 'completed', errorMessage: expect.stringContaining('guardar automáticamente el borrador') } });
     expect(mocks.attemptUpdate).toHaveBeenCalledWith('prior-report', { errorCategory: 'unknown', errorMessage: expect.any(String) });

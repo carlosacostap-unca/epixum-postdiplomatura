@@ -48,7 +48,7 @@ const AUDIT_FIELDS = [
 const AUTOMATION_MODE_FIELD = { name: 'automationMode', type: 'select', required: false, maxSelect: 1, values: ['manual', 'review', 'draft', 'publish'] };
 const AUTOMATION_DELIVERY_FIELDS = [
   { name: 'aiEvaluationDraft', type: 'json', hidden: true, required: false, maxSize: 1_000_000 },
-  { name: 'evaluationWithoutGrade', type: 'bool', hidden: true, required: false },
+  { name: 'evaluationWithoutGrade', type: 'bool', hidden: false, required: false },
 ];
 
 function configFields(assignmentsId) {

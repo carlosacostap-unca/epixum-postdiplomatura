@@ -39,8 +39,9 @@ export default function AIPreevaluationClient(props: Props) {
   const [attempt, setAttempt] = useState(props.initialAttempt);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
+  const hasSavedEvaluation = props.initialStatus === 'draft' || props.initialStatus === 'published';
   const [feedback, setFeedback] = useState(() => {
-    if (props.initialFeedback || props.initialStatus === 'published') return props.initialFeedback || '';
+    if (props.initialFeedback || hasSavedEvaluation) return props.initialFeedback || '';
     const initial = props.initialAttempt;
     return initial?.status === 'completed' && initial.result
       ? buildAIPreevaluationFeedback({ ...initial, result: initial.result })
@@ -48,10 +49,10 @@ export default function AIPreevaluationClient(props: Props) {
   });
   const [grade, setGrade] = useState(props.initialGrade !== null && props.initialGrade !== undefined
     ? String(props.initialGrade)
-    : props.initialAttempt?.result?.suggestedGrade !== null && props.initialAttempt?.result?.suggestedGrade !== undefined
+    : !hasSavedEvaluation && props.initialAttempt?.result?.suggestedGrade !== null && props.initialAttempt?.result?.suggestedGrade !== undefined
       ? String(props.initialAttempt.result.suggestedGrade)
       : '');
-  const [verdict, setVerdict] = useState<AIVerdict | ''>(props.initialVerdict || props.initialAttempt?.result?.verdict || '');
+  const [verdict, setVerdict] = useState<AIVerdict | ''>(props.initialVerdict || (!hasSavedEvaluation ? props.initialAttempt?.result?.verdict : undefined) || '');
   const [saving, setSaving] = useState<'draft' | 'published' | null>(null);
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [currentStatus, setCurrentStatus] = useState(props.initialStatus || 'pending');
