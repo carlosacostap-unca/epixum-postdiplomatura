@@ -132,7 +132,7 @@ async function updateVersionedDelivery(
   const now = new Date().toISOString();
   const transition = prepareDeliveryRevision(current, repositoryUrl, now, isAfterDeadline(assignment.dueDate, now), assignment.allowLateSubmissions === true, createDeadlineSnapshot(assignment.dueDate, now));
   if (!transition.success) return transition;
-  await servicePb.collection('deliveries').update(deliveryId, transition.patch);
+  await servicePb.collection('deliveries').update(deliveryId, { ...transition.patch, aiEvaluationDraft: null, evaluationWithoutGrade: false });
   return { success: true as const, correctionResubmission: transition.correctionResubmission };
 }
 
@@ -1223,7 +1223,8 @@ export async function updateDeliveryEvaluation(
         ? selectedAttempt.submissionVersion === workflow.submissionVersion
           && selectedAttempt.submissionReferenceHash === submissionReferenceHash(currentDelivery)
           && selectedAttempt.sourceDigest === (await prepareDocumentEvidence(currentDelivery)).sourceDigest
-        : isGithubDeliverySubmission(submission) && submission.commitSha === selectedAttempt.commitSha;
+        : isGithubDeliverySubmission(submission) && submission.commitSha === selectedAttempt.commitSha
+          && (!selectedAttempt.submissionVersion || selectedAttempt.submissionVersion === workflow.submissionVersion);
       if (!matches) {
         return { success: false, error: 'La sugerencia de IA corresponde a una versión anterior. Solicitá una nueva preevaluación.' };
       }
@@ -1241,6 +1242,8 @@ export async function updateDeliveryEvaluation(
       grade,
       feedback,
       verdict: verdict || '',
+      aiEvaluationDraft: null,
+      evaluationWithoutGrade: grade === null,
       status,
       evaluatedVersion: status === 'published' ? workflow.submissionVersion : workflow.evaluatedVersion,
       evaluatedAt: status === 'published' ? now : '',
@@ -1250,6 +1253,8 @@ export async function updateDeliveryEvaluation(
         adoptedAt: now,
         adoptedBy: user.id,
         adoptedAs: status,
+        errorCategory: '',
+        errorMessage: '',
       });
     }
     

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyAIPreevaluationSchema, AI_PREEVALUATION_RULES, ASSIGNMENT_AI_CONFIG_RULES } from './ai-preevaluation-schema.mjs';
+import { applyAIPreevaluationAutomationSchema, applyAIPreevaluationSchema, AI_PREEVALUATION_RULES, ASSIGNMENT_AI_CONFIG_RULES } from './ai-preevaluation-schema.mjs';
 import { COURSE_UPDATE_RULE } from './course-schema-rules.mjs';
 
 function fakePocketBase() {
@@ -67,6 +67,7 @@ test('crea el esquema, mantiene cursos deshabilitados y migra prompts como inact
   assert.equal(Boolean(records.courses[0].aiPreevaluationEnabled), false);
   assert.equal(collections.get('courses').updateRule, COURSE_UPDATE_RULE);
   assert.deepEqual(records.deliveries, deliveriesBefore);
+  assert.equal(collections.get('deliveries').fields.find(field => field.name === 'aiEvaluationDraft').hidden, true);
   assert.equal(records.assignment_ai_configs.length, 1);
   assert.equal(records.assignment_ai_configs[0].active, false);
   assert.equal(records.assignment_ai_configs[0].additionalInstructions, 'Revisar arquitectura.');
@@ -74,6 +75,7 @@ test('crea el esquema, mantiene cursos deshabilitados y migra prompts como inact
   assert.equal(collections.get('assignment_ai_configs').fields.find((field) => field.name === 'assignment').cascadeDelete, true);
   assert.equal(collections.get('assignment_ai_configs').fields.find((field) => field.name === 'created').type, 'autodate');
   assert.deepEqual(collections.get('assignment_ai_configs').fields.find((field) => field.name === 'studentFeedbackMode').values, ['full_report', 'message_only']);
+  assert.deepEqual(collections.get('assignment_ai_configs').fields.find((field) => field.name === 'automationMode').values, ['manual', 'review', 'draft', 'publish']);
   assert.equal(collections.get('ai_preevaluations').fields.find((field) => field.name === 'delivery').cascadeDelete, true);
   assert.equal(collections.get('ai_preevaluations').fields.find((field) => field.name === 'created').type, 'autodate');
 });
@@ -96,4 +98,18 @@ test('las reglas mantienen configuración privada e intentos de solo escritura d
   assert.equal(AI_PREEVALUATION_RULES.createRule, null);
   assert.equal(AI_PREEVALUATION_RULES.updateRule, null);
   assert.match(COURSE_UPDATE_RULE, /aiPreevaluationEnabled:isset = false/);
+});
+
+test('la migración de automatización conserva reglas y campos preexistentes', async () => {
+  const { pb, collections } = fakePocketBase();
+  collections.set('assignment_ai_configs', { id: 'config-id', name: 'assignment_ai_configs', fields: [{ name: 'active', type: 'bool' }], viewRule: 'regla vigente' });
+  const update = pb.collections.update;
+  const writes = [];
+  pb.collections.update = async (id, data) => { writes.push(Object.keys(data)); return update(id, data); };
+  await applyAIPreevaluationAutomationSchema(pb);
+  await applyAIPreevaluationAutomationSchema(pb);
+  assert.deepEqual(writes, [['fields'], ['fields']]);
+  assert.equal(collections.get('assignment_ai_configs').viewRule, 'regla vigente');
+  assert.deepEqual(collections.get('deliveries').fields.find(field => field.name === 'grade'), { name: 'grade', type: 'number' });
+  assert.equal(collections.get('deliveries').fields.find(field => field.name === 'aiEvaluationDraft').hidden, true);
 });

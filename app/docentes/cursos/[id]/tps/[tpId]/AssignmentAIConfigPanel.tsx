@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { saveAssignmentAIConfig } from '@/lib/actions-ai-config';
-import type { AssignmentAIConfigDTO } from '@/lib/assignment-ai-config';
-import type { AIVerdict } from '@/types';
+import { assignmentAIAutomationMode, type AssignmentAIConfigDTO } from '@/lib/assignment-ai-config';
+import type { AIPreevaluationAutomationMode, AIVerdict } from '@/types';
 import { Badge, Button, Card, CardContent, useToast } from '@/components/ui';
 
 const VERDICTS: AIVerdict[] = ['Aprobado', 'Desaprobado', 'Corregir y reenviar'];
@@ -28,13 +28,14 @@ export default function AssignmentAIConfigPanel({ assignmentId, courseEnabled, i
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const { notify } = useToast();
+  const automationMode = assignmentAIAutomationMode(config);
 
   async function save() {
     setSaving(true);
     setError('');
     const payload = {
       active: courseEnabled && config.active,
-      autoPublish: Boolean(config.active && config.autoPublish),
+      automationMode,
       criteria: parseCriteria(criteria),
       requiredChecks: checks.split('\n').map((line) => line.trim()).filter(Boolean),
       allowedVerdicts: config.allowedVerdicts,
@@ -73,14 +74,20 @@ export default function AssignmentAIConfigPanel({ assignmentId, courseEnabled, i
 
       <label className="block space-y-2">
         <span className="block text-sm font-bold">Automatización de la evaluación</span>
-        <select value={config.autoPublish ? 'publish' : 'review'} disabled={!courseEnabled || !config.active}
-          onChange={event => setConfig(current => ({ ...current, autoPublish: event.target.value === 'publish' }))}
+        <select value={automationMode} disabled={!courseEnabled || !config.active}
+          onChange={event => setConfig(current => ({ ...current, automationMode: event.target.value as AIPreevaluationAutomationMode }))}
           className="w-full rounded-[var(--epixum-radius-md)] border border-[var(--color-outline)] bg-[var(--color-surface-container-lowest)] p-3">
-          <option value="review">Generar preevaluación para revisión docente</option>
+          <option value="manual">Solicitar la preevaluación manualmente</option>
+          <option value="review">Generar solo el informe para el docente</option>
+          <option value="draft">Guardar automáticamente como borrador</option>
           <option value="publish">Evaluar y publicar automáticamente</option>
         </select>
-        {config.autoPublish && <span className="block text-sm">Al guardar, las entregas pendientes y futuras podrán recibir una devolución visible para el estudiante, con veredicto y nota si activaste la escala. Los borradores docentes quedan para revisión.</span>}
       </label>
+      {courseEnabled && config.active && automationMode !== 'manual' && <p className="text-sm text-[var(--color-on-surface-variant)]">
+        Se aplica a entregas elegibles pendientes y futuras. Los fallos aparecen en el panel docente.
+        {automationMode === 'draft' && ' La devolución queda editable y privada hasta que la publiques.'}
+        {automationMode === 'publish' && ' El estudiante verá la devolución, el veredicto y la nota si activaste la escala.'}
+      </p>}
 
       <div className="space-y-2"><label htmlFor="ai-criteria" className="text-sm font-bold">Rúbrica</label><textarea id="ai-criteria" rows={6} value={criteria} onChange={(event) => setCriteria(event.target.value)} placeholder={'Calidad del código | Evalúa legibilidad y diseño | 40\nCumplimiento | Resuelve todos los requisitos | 60'} className="w-full rounded-[var(--epixum-radius-md)] border border-[var(--color-outline)] bg-[var(--color-surface-container-lowest)] p-4" /><p className="text-xs text-[var(--color-on-surface-variant)]">Un criterio por línea: título | descripción | peso opcional.</p></div>
       <div className="space-y-2"><label htmlFor="ai-checks" className="text-sm font-bold">Requisitos obligatorios</label><textarea id="ai-checks" rows={4} value={checks} onChange={(event) => setChecks(event.target.value)} placeholder="Un requisito por línea" className="w-full rounded-[var(--epixum-radius-md)] border border-[var(--color-outline)] bg-[var(--color-surface-container-lowest)] p-4" /></div>

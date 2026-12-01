@@ -2,9 +2,9 @@
 
 ## Alcance
 
-El piloto analiza URLs raíz HTTPS de repositorios públicos de GitHub e informes documentales compatibles. Para GitHub, el servidor fija un commit, descarga el ZIP de ese SHA, selecciona texto y código y lo envía a OpenAI sin ejecutar, compilar, instalar dependencias ni correr pruebas del repositorio. Para informes, lee PDF, DOCX, TXT o Markdown del almacenamiento del aula y exportaciones de texto de Google Docs públicos, y conserva la huella SHA-256 y la versión de entrega. La salida es siempre una sugerencia privada para el docente.
+El piloto analiza URLs raíz HTTPS de repositorios públicos de GitHub e informes documentales compatibles. Para GitHub, el servidor fija un commit, descarga el ZIP de ese SHA, selecciona texto y código y lo envía a OpenAI sin ejecutar, compilar, instalar dependencias ni correr pruebas del repositorio. Para informes, lee PDF, DOCX, TXT o Markdown del almacenamiento del aula y exportaciones de texto de Google Docs públicos, y conserva la huella SHA-256 y la versión de entrega.
 
-El soporte documental, sus límites y la rúbrica del TP1 están documentados en [Pensamiento Crítico - TP1](./pensamiento-critico-tp1.md). En instancias existentes, aplicar `npm run schema:ai-documents` antes de desplegar el soporte de informes. No se publican devoluciones automáticamente.
+El soporte documental, sus límites y la rúbrica del TP1 están documentados en [Pensamiento Crítico - TP1](./pensamiento-critico-tp1.md).
 
 ## Variables privadas
 
@@ -47,6 +47,14 @@ npm.cmd run schema:ai-preevaluation:verify
 ```
 
 La migración es idempotente. Agrega la habilitación por curso y las colecciones privadas `assignment_ai_configs` y `ai_preevaluations`. Los `systemPrompt` heredados se copian a configuraciones inactivas y ningún curso se habilita automáticamente.
+
+## Automatización por trabajo práctico
+
+En la configuración de IA del TP, el docente elige entre solicitar cada preevaluación manualmente, generar automáticamente el informe privado, guardar un borrador editable o publicar la devolución automáticamente. El modo elegido se aplica a las entregas elegibles pendientes y futuras. Las configuraciones existentes conservan el modo de informe automático o de publicación que tenían antes de la actualización.
+
+La sección **Fallos de preevaluación automática** del panel docente muestra el motivo y enlaza a la entrega para reintentar o evaluar manualmente. Al guardar un borrador o publicar, el servidor comprueba la versión de la entrega, la configuración vigente y que siga pendiente.
+
+En una instancia que ya tiene configurada la preevaluación, aplicar `npm run schema:ai-preevaluation -- --automation-only`. Este modo agrega los campos de automatización y conserva las reglas de acceso de la instancia. Instalar el archivo `pb_hooks/publish-ai-evaluation.pb.js` en el directorio de hooks de PocketBase y reiniciar ese servicio antes de desplegar Next.js. El hook guarda el borrador automático en un campo privado y prepara su lectura para docentes asignados y administradores.
 
 ## Procedimiento del curso piloto
 

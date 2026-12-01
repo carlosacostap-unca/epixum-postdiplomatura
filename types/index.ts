@@ -272,8 +272,11 @@ export interface AIEvaluationCriterion {
   weight?: number | null;
 }
 
+export type AIPreevaluationAutomationMode = 'manual' | 'review' | 'draft' | 'publish';
+
 export interface AssignmentAIConfig extends BaseModel {
   autoPublish?: boolean;
+  automationMode?: AIPreevaluationAutomationMode;
   assignment: string;
   active: boolean;
   criteria: AIEvaluationCriterion[];
@@ -343,7 +346,7 @@ export interface AIPreevaluationAttempt extends BaseModel {
   submissionReferenceHash?: string;
   model: string;
   configVersion: number;
-  configSnapshot: Omit<AssignmentAIConfig, keyof BaseModel | 'assignment'>;
+  configSnapshot: Omit<AssignmentAIConfig, keyof BaseModel | 'assignment' | 'version'>;
   coverage?: RepositoryCoverage;
   result?: AIPreevaluationResult;
   usage?: { inputTokens: number; outputTokens: number; totalTokens: number };

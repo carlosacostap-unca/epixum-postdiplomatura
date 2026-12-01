@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 import PocketBase from 'pocketbase';
-import { applyAIPreevaluationSchema } from './ai-preevaluation-schema.mjs';
+import { applyAIPreevaluationAutomationSchema, applyAIPreevaluationSchema } from './ai-preevaluation-schema.mjs';
 
 dotenv.config({ path: '.env.local', quiet: true });
 const url = process.env.NEXT_PUBLIC_POCKETBASE_URL;
@@ -10,5 +10,10 @@ if (!url || !email || !password) throw new Error('Faltan las credenciales de Poc
 const pb = new PocketBase(url);
 pb.autoCancellation(false);
 await pb.collection('_superusers').authWithPassword(email, password);
-const result = await applyAIPreevaluationSchema(pb);
-console.log(`- preevaluación IA configurada (${result.migratedPrompts} prompts heredados migrados)`);
+if (process.argv.includes('--automation-only')) {
+  await applyAIPreevaluationAutomationSchema(pb);
+  console.log('Campos de automatización de IA actualizados.');
+} else {
+  const result = await applyAIPreevaluationSchema(pb);
+  console.log(`- preevaluación IA configurada (${result.migratedPrompts} prompts heredados migrados)`);
+}

@@ -29,4 +29,13 @@ describe('AssignmentAIConfigPanel', () => {
     await user.click(screen.getByRole('button', { name: /guardar configuración/i }));
     expect(saveAssignmentAIConfig).toHaveBeenCalledWith('assignment-1', expect.objectContaining({ active: true, criteria: [expect.objectContaining({ title: 'Código' })] }));
   });
+
+  it('envía la opción de guardar el borrador automáticamente', async () => {
+    vi.mocked(saveAssignmentAIConfig).mockResolvedValue({ success: true, config: { ...config, automationMode: 'draft' } });
+    const user = userEvent.setup();
+    render(<ToastProvider><AssignmentAIConfigPanel assignmentId="assignment-1" courseEnabled initialConfig={config} /></ToastProvider>);
+    await user.selectOptions(screen.getByRole('combobox', { name: /automatización de la evaluación/i }), 'draft');
+    await user.click(screen.getByRole('button', { name: /guardar configuración/i }));
+    expect(saveAssignmentAIConfig).toHaveBeenLastCalledWith('assignment-1', expect.objectContaining({ automationMode: 'draft' }));
+  });
 });

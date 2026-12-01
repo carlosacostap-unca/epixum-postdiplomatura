@@ -11,7 +11,7 @@ const batchSize = 25;
 
 export async function processPendingPracticalWork(pb: PocketBase, afterId: string) {
   const filter = pb.filter(
-    'status != "published" && assignment.course.aiPreevaluationEnabled = true && assignment.assignment_ai_configs_via_assignment.active ?= true && id > {:afterId}',
+    'status != "published" && assignment.course.aiPreevaluationEnabled = true && assignment.assignment_ai_configs_via_assignment.active ?= true && assignment.assignment_ai_configs_via_assignment.automationMode ?!= "manual" && id > {:afterId}',
     { afterId },
   );
   const { items } = await pb.collection('deliveries').getList<Delivery>(1, batchSize, {
@@ -21,7 +21,7 @@ export async function processPendingPracticalWork(pb: PocketBase, afterId: strin
     const submission = parseDeliverySubmission(delivery.repositoryUrl);
     if (!isDocumentSubmission(submission) && !(submission.type === 'url' && parseGithubRepositoryUrl(submission.url))) continue;
     const result = await automaticallyPreevaluateDelivery(pb, delivery.id);
-    if (!result.success && result.error !== 'Reintento diferido.') {
+    if (!result.success && !result.skipped) {
       console.warn('Preevaluación automática:', delivery.id, result.error);
     }
   }
@@ -30,7 +30,7 @@ export async function processPendingPracticalWork(pb: PocketBase, afterId: strin
 
 export function startPracticalWorkScheduler() {
   const host = globalThis as typeof globalThis & { practicalWorkTimer?: ReturnType<typeof setInterval> };
-  if (host.practicalWorkTimer || !process.env.OPENAI_API_KEY || process.env.NEXT_PHASE === 'phase-production-build') return;
+  if (host.practicalWorkTimer || process.env.NEXT_PHASE === 'phase-production-build') return;
   let afterId = '';
   let busy = false;
   const tick = async () => {

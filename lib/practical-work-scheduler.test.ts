@@ -13,7 +13,7 @@ describe('detección automática de trabajos pendientes', () => {
     const getList = vi.fn().mockResolvedValueOnce({ items }).mockResolvedValueOnce({ items: [] });
     const filter = vi.fn().mockReturnValue('pending-filter');
     const pb = { filter, collection: () => ({ getList }) } as unknown as PocketBase;
-    vi.mocked(automaticallyPreevaluateDelivery).mockResolvedValue({ success: false, error: 'Reintento diferido.' });
+    vi.mocked(automaticallyPreevaluateDelivery).mockResolvedValue({ success: false, skipped: true, error: 'Reintento diferido.' });
     expect(await processPendingPracticalWork(pb, '')).toBe('24');
     expect(automaticallyPreevaluateDelivery).toHaveBeenCalledTimes(1);
     expect(automaticallyPreevaluateDelivery).toHaveBeenCalledWith(pb, '24');
@@ -21,5 +21,6 @@ describe('detección automática de trabajos pendientes', () => {
     expect(filter).toHaveBeenLastCalledWith(expect.stringContaining('status != "published"'), { afterId: '24' });
     expect(filter.mock.calls[0][0]).toContain('aiPreevaluationEnabled = true');
     expect(filter.mock.calls[0][0]).toContain('assignment_ai_configs_via_assignment.active ?= true');
+    expect(filter.mock.calls[0][0]).toContain('automationMode ?!= "manual"');
   });
 });

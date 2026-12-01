@@ -36,7 +36,7 @@ export default async function AutomationsPage({ searchParams }: {
 
   return <div className="page-container space-y-6">
     <PageHeader eyebrow="Administración" title="Centro de automatizaciones"
-      description="El servidor revisa las entregas pendientes según la configuración de cada trabajo. Podés elegir entre preevaluación para revisión docente y publicación automática." />
+      description="Configurá por trabajo cuándo se usa la IA y si la devolución se guarda como borrador o se publica automáticamente." />
     <section aria-labelledby="pending-title" className="space-y-4">
       {assignments.length > 0 && <form action={path} className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm font-semibold">Configurar un trabajo práctico

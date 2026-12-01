@@ -45,12 +45,18 @@ const AUDIT_FIELDS = [
   { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
   { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
 ];
+const AUTOMATION_MODE_FIELD = { name: 'automationMode', type: 'select', required: false, maxSelect: 1, values: ['manual', 'review', 'draft', 'publish'] };
+const AUTOMATION_DELIVERY_FIELDS = [
+  { name: 'aiEvaluationDraft', type: 'json', hidden: true, required: false, maxSize: 1_000_000 },
+  { name: 'evaluationWithoutGrade', type: 'bool', hidden: true, required: false },
+];
 
 function configFields(assignmentsId) {
   return [
     { name: 'assignment', type: 'relation', required: true, collectionId: assignmentsId, cascadeDelete: true, maxSelect: 1 },
     { name: 'active', type: 'bool', required: false },
     { name: 'autoPublish', type: 'bool', required: false },
+    AUTOMATION_MODE_FIELD,
     { name: 'criteria', type: 'json', required: false, maxSize: 64_000 },
     { name: 'requiredChecks', type: 'json', required: false, maxSize: 32_000 },
     { name: 'allowedVerdicts', type: 'json', required: false, maxSize: 2_000 },
@@ -107,14 +113,36 @@ async function ensureCollection(pb, name, fields, indexes, rules) {
   return collection;
 }
 
+export async function applyAIPreevaluationAutomationSchema(pb) {
+  const changes = await Promise.all([
+    pb.collections.getOne('assignment_ai_configs').then(collection => ({ collection, fields: [AUTOMATION_MODE_FIELD] })),
+    pb.collections.getOne('deliveries').then(collection => ({ collection, fields: AUTOMATION_DELIVERY_FIELDS })),
+  ]);
+  for (const { collection, fields } of changes) {
+    for (const field of fields) {
+      const current = collection.fields.find(candidate => candidate.name === field.name);
+      if (current && current.type !== field.type) throw new Error(`Tipo incompatible para ${collection.name}.${field.name}`);
+    }
+  }
+  for (const { collection, fields } of changes) {
+    const next = mergeFields(collection.fields, fields);
+    if (JSON.stringify(next) !== JSON.stringify(collection.fields)) {
+      await pb.collections.update(collection.id, { fields: next });
+    }
+  }
+}
+
 export async function applyAIPreevaluationSchema(pb) {
   let courses = await pb.collections.getOne('courses');
   const assignments = await pb.collections.getOne('assignments');
-  const deliveries = await pb.collections.getOne('deliveries');
+  let deliveries = await pb.collections.getOne('deliveries');
   const users = await pb.collections.getOne('users');
   courses = await pb.collections.update(courses.id, {
     fields: mergeFields(courses.fields, [{ name: 'aiPreevaluationEnabled', type: 'bool', required: false }]),
     updateRule: COURSE_UPDATE_RULE,
+  });
+  deliveries = await pb.collections.update(deliveries.id, {
+    fields: mergeFields(deliveries.fields, AUTOMATION_DELIVERY_FIELDS),
   });
   const configs = await ensureCollection(
     pb,

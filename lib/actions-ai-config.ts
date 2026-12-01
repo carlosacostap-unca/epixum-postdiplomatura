@@ -6,7 +6,7 @@ import { assignmentAIConfigInputSchema, type AssignmentAIConfigInput } from './a
 import { createServerClient } from './pocketbase-server';
 import { teacherCanManageCourse } from './teacher-scope';
 import type { AssignmentAIConfig, Course } from '@/types';
-import { assignmentAIConfigDTO, type AssignmentAIConfigDTO } from './assignment-ai-config';
+import { assignmentAIAutomationMode, assignmentAIConfigDTO, type AssignmentAIConfigDTO } from './assignment-ai-config';
 
 async function authorizedAssignmentContext(assignmentId: string) {
   const pb = await createServerClient();
@@ -50,12 +50,18 @@ export async function saveAssignmentAIConfig(assignmentId: string, input: Assign
       if ((error as { status?: number }).status !== 404) throw error;
     }
     const version = existing ? Math.max(1, Number(existing.version || 1)) + 1 : 1;
-    const data = { assignment: assignmentId, ...parsed.data, version };
+    const automationMode = parsed.data.automationMode ?? (parsed.data.autoPublish === undefined
+      ? (existing ? assignmentAIAutomationMode(existing) : 'manual')
+      : (parsed.data.autoPublish ? 'publish' : 'review'));
+    const data = {
+      assignment: assignmentId, ...parsed.data, version, automationMode,
+      autoPublish: parsed.data.active && automationMode === 'publish',
+    };
     const record = existing
       ? await context.pb.collection('assignment_ai_configs').update<AssignmentAIConfig>(existing.id, data)
       : await context.pb.collection('assignment_ai_configs').create<AssignmentAIConfig>(data);
-    if (parsed.data.autoPublish && record.autoPublish !== true) {
-      return { success: false as const, error: 'La publicación automática no se guardó. Verificá que el esquema de IA de PocketBase esté actualizado.' };
+    if (record.automationMode !== automationMode || (data.autoPublish && record.autoPublish !== true)) {
+      return { success: false as const, error: 'El modo de preevaluación no se guardó. Verificá que el esquema de IA de PocketBase esté actualizado.' };
     }
     revalidatePath(`/docentes/cursos/${context.course.id}/tps/${assignmentId}`);
     revalidatePath(`/admin/automatizaciones/${assignmentId}`);

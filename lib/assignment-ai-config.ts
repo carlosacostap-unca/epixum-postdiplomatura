@@ -6,6 +6,10 @@ export interface AssignmentAIConfigDTO extends AssignmentAIConfigInput {
   version: number;
 }
 
+export function assignmentAIAutomationMode(config: Pick<AssignmentAIConfig, 'automationMode' | 'autoPublish'>) {
+  return config.automationMode || (config.autoPublish ? 'publish' : 'review');
+}
+
 export function assignmentAIGradeScale(record: Partial<Pick<AssignmentAIConfig, 'gradeEnabled' | 'gradeMin' | 'gradeMax'>>) {
   // PocketBase number fields return 0 for empty values. A disabled scale has no bounds.
   return {
@@ -15,10 +19,12 @@ export function assignmentAIGradeScale(record: Partial<Pick<AssignmentAIConfig, 
 }
 
 export function assignmentAIConfigDTO(record: Partial<AssignmentAIConfig>): AssignmentAIConfigDTO {
+  const automationMode = assignmentAIAutomationMode(record);
   return {
     id: record.id,
     active: Boolean(record.active),
-    autoPublish: record.autoPublish === true,
+    automationMode,
+    autoPublish: automationMode === 'publish',
     criteria: Array.isArray(record.criteria) ? record.criteria : [],
     requiredChecks: Array.isArray(record.requiredChecks) ? record.requiredChecks : [],
     allowedVerdicts: Array.isArray(record.allowedVerdicts) ? record.allowedVerdicts : [],
@@ -34,6 +40,7 @@ export function assignmentAIConfigDTO(record: Partial<AssignmentAIConfig>): Assi
 export function emptyAssignmentAIConfig(): AssignmentAIConfigDTO {
   return {
     active: false,
+    automationMode: 'manual',
     criteria: [],
     requiredChecks: [],
     allowedVerdicts: ['Aprobado', 'Desaprobado', 'Corregir y reenviar'],

@@ -7,8 +7,9 @@ import { cookies } from 'next/headers';
 import { extractEnrolledCourses } from './student-learning';
 import { filterContentForCourseMode, groupContentByWeek, isWeekEffectivelyVisible, unassignedContent } from './course-weeks';
 import { buildUserParticipationSummaries } from './user-participations';
-import type { CourseModule } from '@/types';
+import type { AIPreevaluationAttempt, CourseModule } from '@/types';
 import { canSubmitAssignment } from './assignment-deadline';
+import { currentPreevaluationFilter } from './ai-preevaluation-attempts';
 
 // Helper to create client with token for cached functions
 const createClientWithToken = (token: string | undefined) => {
@@ -104,6 +105,12 @@ export interface TeacherDashboardData {
   pendingDeliveryCount: number;
   pendingInquiries: Inquiry[];
   pendingInquiryCount: number;
+  aiFailures: TeacherAIFailure[];
+}
+
+interface TeacherAIFailure {
+  delivery: TeacherDashboardDelivery;
+  message: string;
 }
 
 function relationFilter(
@@ -120,6 +127,33 @@ function relationFilter(
   return pb.filter(`(${conditions.join(" || ")})`, values);
 }
 
+async function getTeacherAIFailures(pb: PocketBase, courseIds: string[]): Promise<TeacherAIFailure[]> {
+  const attempts = pb.collection('ai_preevaluations');
+  const failures: TeacherAIFailure[] = [];
+  const checked = new Set<string>();
+  const limit = 6;
+  for (let page = 1; failures.length < limit; page += 1) {
+    const { items, totalPages } = await attempts.getList<AIPreevaluationAttempt & { expand?: { delivery?: TeacherDashboardDelivery } }>(page, 25, {
+      filter: `${relationFilter(pb, 'course', courseIds)} && delivery.status != "published" && delivery.status != "draft" && errorMessage != "" && ((status = "failed" && requestedBy = "") || (status = "completed" && adoptedAs = ""))`,
+      sort: '-updated,-id', expand: 'delivery.student,delivery.assignment',
+      fields: 'id,expand.delivery.id,expand.delivery.assignment,expand.delivery.repositoryUrl,expand.delivery.submissionVersion,expand.delivery.status,expand.delivery.expand.assignment.title,expand.delivery.expand.student.firstName,expand.delivery.expand.student.lastName,expand.delivery.expand.student.name',
+    });
+    for (const { expand } of items) {
+      const delivery = expand?.delivery;
+      if (!delivery || delivery.status === 'draft' || delivery.status === 'published' || checked.has(delivery.id)) continue;
+      checked.add(delivery.id);
+      const { items: [latest] } = await attempts.getList<AIPreevaluationAttempt>(1, 1, {
+        filter: `${currentPreevaluationFilter(pb, delivery)} && (status = "completed" || (status = "failed" && requestedBy = ""))`,
+        sort: '-created,-id', fields: 'errorMessage', skipTotal: true,
+      });
+      if (latest?.errorMessage) failures.push({ delivery, message: latest.errorMessage });
+      if (failures.length === limit) break;
+    }
+    if (page >= totalPages) break;
+  }
+  return failures;
+}
+
 export async function getTeacherDashboardData(teacherId: string): Promise<TeacherDashboardData> {
   const courses = await getTeacherCourses(teacherId);
   if (courses.length === 0) {
@@ -129,6 +163,7 @@ export async function getTeacherDashboardData(teacherId: string): Promise<Teache
       pendingDeliveryCount: 0,
       pendingInquiries: [],
       pendingInquiryCount: 0,
+      aiFailures: [],
     };
   }
 
@@ -154,7 +189,12 @@ export async function getTeacherDashboardData(teacherId: string): Promise<Teache
       })
     : Promise.resolve({ items: [], totalItems: 0 });
 
-  const [inquiryResult, deliveryResult] = await Promise.all([inquiryPromise, deliveryPromise]);
+  const [inquiryResult, deliveryResult, aiFailures] = await Promise.all([
+    inquiryPromise, deliveryPromise, getTeacherAIFailures(pb, courseIds).catch((error) => {
+      if (error?.status !== 404) console.error('No se pudieron consultar los avisos de preevaluación automática.');
+      return [];
+    }),
+  ]);
 
   return {
     courses,
@@ -162,6 +202,7 @@ export async function getTeacherDashboardData(teacherId: string): Promise<Teache
     pendingDeliveryCount: deliveryResult.totalItems,
     pendingInquiries: inquiryResult.items,
     pendingInquiryCount: inquiryResult.totalItems,
+    aiFailures,
   };
 }
 

@@ -63,6 +63,23 @@ export default async function DocentesPage() {
         />
       </section>
 
+      {dashboard.aiFailures.length > 0 && <section aria-labelledby="ai-failures-title">
+        <Card><CardContent className="space-y-4">
+          <div className="flex items-center gap-2 text-[var(--color-error)]">
+            <span className="material-symbols-outlined" aria-hidden="true">warning</span>
+            <h2 id="ai-failures-title" className="font-headline text-xl font-bold">Fallos de preevaluación automática</h2>
+          </div>
+          <ul className="divide-y divide-[var(--color-outline-variant)]">
+            {dashboard.aiFailures.map(({ delivery, message }) => <li key={delivery.id} className="py-3">
+              <Link href={deliveryReviewHref(delivery.assignment, delivery.id, { query: '', filter: 'unreviewed' })} className="font-bold text-[var(--color-primary)] underline">
+                {delivery.expand?.assignment?.title || 'Trabajo práctico'} · {studentName(delivery)}
+              </Link>
+              <p className="mt-1 text-sm text-[var(--color-on-surface-variant)]">{message}</p>
+            </li>)}
+          </ul>
+        </CardContent></Card>
+      </section>}
+
       {!hasPending ? (
         <EmptyState
           icon="task_alt"

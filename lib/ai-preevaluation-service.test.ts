@@ -103,21 +103,49 @@ describe('autorización previa a efectos externos', () => {
     }
   });
 
-  it.each([false, true])('publica desde el worker únicamente con el modo completo (%s)', async autoPublish => {
+  it.each(['manual', 'review', 'draft', 'publish'] as const)('respeta el modo de automatización %s', async automationMode => {
     vi.stubEnv('OPENAI_API_KEY', 'test-key');
     try {
       const sha = 'a'.repeat(40);
       mocks.repositoryUrl = JSON.stringify({ type: 'url', url: 'https://github.com/epixum/tp', provider: 'github', repositoryFullName: 'epixum/tp', commitSha: sha, commitCapturedAt: new Date().toISOString(), captureSource: 'student-submission' });
-      mocks.config = { active: true, autoPublish, version: 2, criteria: [{ id: 'c1', title: 'Calidad', description: 'Argumentación', weight: null }], requiredChecks: [], allowedVerdicts: ['Aprobado'], gradeEnabled: false };
+      mocks.config = { active: true, automationMode, version: 2, criteria: [{ id: 'c1', title: 'Calidad', description: 'Argumentación', weight: null }], requiredChecks: [], allowedVerdicts: ['Aprobado'], gradeEnabled: false };
       mocks.processing = { id: 'prior-report', status: 'completed', configSnapshot: { ...mocks.config, studentFeedbackMode: 'message_only' }, configVersion: 2, submissionVersion: 1, commitSha: sha, result: { suggestedGrade: null, verdict: 'Aprobado', proposedMessage: 'Bien fundamentado.' } };
       const service = await mocks.serviceClient();
-      service.send = vi.fn().mockResolvedValue({ published: true });
-      expect((await automaticallyPreevaluateDelivery(service, 'delivery0000001')).success).toBe(true);
-      if (autoPublish) {
-        expect(service.send).toHaveBeenCalledWith('/api/epixum/publish-ai-evaluation', expect.objectContaining({ body: expect.objectContaining({ feedback: 'Bien fundamentado.', grade: null, verdict: 'Aprobado' }) }));
+      service.send = vi.fn().mockResolvedValue({ applied: true, published: automationMode === 'publish' });
+      expect((await automaticallyPreevaluateDelivery(service, 'delivery0000001')).success).toBe(automationMode !== 'manual');
+      if (automationMode === 'draft' || automationMode === 'publish') {
+        expect(service.send).toHaveBeenCalledWith('/api/epixum/publish-ai-evaluation', expect.objectContaining({ body: expect.objectContaining({ status: automationMode === 'draft' ? 'draft' : 'published', feedback: 'Bien fundamentado.', grade: null, verdict: 'Aprobado' }) }));
       } else expect(service.send).not.toHaveBeenCalled();
       expect(mocks.openaiParse).not.toHaveBeenCalled();
     } finally { vi.unstubAllEnvs(); }
+  });
+
+  it('registra un fallo automático aunque la preparación de la evidencia falle antes de llamar a OpenAI', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    try {
+      mocks.config = { active: true, automationMode: 'draft', version: 2, criteria: [{ id: 'c1', title: 'Calidad', description: 'Argumentación' }], requiredChecks: [], allowedVerdicts: ['Aprobado'], gradeEnabled: false };
+      mocks.repositoryUrl = JSON.stringify([{ name: 'informe.pdf', url: 'https://storage.example.com/informe.pdf' }]);
+      mocks.prepareDocuments.mockRejectedValue(new Error('storage error'));
+      mocks.attemptCreate.mockImplementation(async data => data);
+      const outcome = await automaticallyPreevaluateDelivery(await mocks.serviceClient(), 'delivery0000001');
+      expect(outcome).toMatchObject({ success: false, attempt: { status: 'failed', sourceType: 'documents', submissionVersion: 1 } });
+      expect(mocks.attemptCreate).toHaveBeenCalledWith(expect.objectContaining({ requestedBy: '', status: 'failed', submissionReferenceHash: 'd'.repeat(64), errorMessage: expect.stringContaining('No se pudo completar') }));
+      expect(mocks.openaiParse).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it('conserva el informe y registra el fallo al guardar el borrador', async () => {
+    const sha = 'a'.repeat(40);
+    mocks.repositoryUrl = JSON.stringify({ type: 'url', url: 'https://github.com/epixum/tp', provider: 'github', repositoryFullName: 'epixum/tp', commitSha: sha, commitCapturedAt: new Date().toISOString(), captureSource: 'student-submission' });
+    mocks.config = { active: true, automationMode: 'draft', version: 2, criteria: [{ id: 'c1', title: 'Calidad', description: 'Argumentación' }], requiredChecks: [], allowedVerdicts: ['Aprobado'], gradeEnabled: false, studentFeedbackMode: 'message_only' };
+    mocks.processing = { id: 'prior-report', status: 'completed', configSnapshot: mocks.config, configVersion: 2, submissionVersion: 1, commitSha: sha, result: { suggestedGrade: null, verdict: 'Aprobado', proposedMessage: 'Bien fundamentado.' } };
+    mocks.attemptUpdate.mockImplementation(async (_id, data) => ({ ...mocks.processing, ...data }));
+    const service = await mocks.serviceClient();
+    service.send = vi.fn().mockRejectedValue(new Error('database unavailable'));
+    const outcome = await automaticallyPreevaluateDelivery(service, 'delivery0000001');
+    expect(outcome).toMatchObject({ success: false, attempt: { status: 'completed', errorMessage: expect.stringContaining('guardar automáticamente el borrador') } });
+    expect(mocks.attemptUpdate).toHaveBeenCalledWith('prior-report', { errorCategory: 'unknown', errorMessage: expect.any(String) });
+    expect(mocks.openaiParse).not.toHaveBeenCalled();
   });
 
   it('reserva la preevaluación del centro para administración', async () => {
