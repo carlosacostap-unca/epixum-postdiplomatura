@@ -51,6 +51,16 @@ describe("resumen estudiantil del curso", () => {
     expect(screen.getByRole("link", { name: /Hacer una consulta/ })).toHaveAttribute("href", "/estudiantes/cursos/course-1/consultas/nueva?semana=week-1");
   });
 
+  it("abre la unidad indicada al volver de una actividad", async () => {
+    const second = { ...week, id: "week-2", title: "Segunda unidad" };
+    mocks.organization.mockResolvedValue({ classes: [], assignments: [], inquiries: [], groups:
+      [week, second].map(item => ({ week: item, classes: [], assignments: [], inquiries: [] })),
+    });
+    render(await CoursePage({ params: Promise.resolve({ id: course.id }), searchParams: Promise.resolve({ unidad: second.id }) }));
+    expect(screen.getByText(second.title).closest("details")).toHaveAttribute("open");
+    expect(screen.getByText(week.title).closest("details")).not.toHaveAttribute("open");
+  });
+
   it("conserva las secciones y destinos de un curso tradicional", async () => {
     mocks.course.mockResolvedValue({ ...course, organizationMode: "tradicional" });
     render(await CoursePage({ params: Promise.resolve({ id: course.id }) }));

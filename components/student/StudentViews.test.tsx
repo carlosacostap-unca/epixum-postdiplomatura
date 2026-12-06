@@ -16,7 +16,7 @@ vi.mock("@/lib/actions-course-invitations", () => ({ activateCourseInvitation: v
 const base = { collectionId: "test", collectionName: "test", created: "", updated: "" };
 const course: Course = { ...base, id: "course-1", title: "Pensamiento crítico e IA", description: "Descripción", status: "en curso", organizationMode: "semanal" };
 const finished: Course = { ...course, id: "course-2", title: "Innovación digital", status: "finalizado" };
-const empty: StudentDashboardData = { courses: [], nextActivityByCourse: {}, nextClass: null, pendingAssignments: [], pendingAssignmentCount: 0, pendingInquiries: [], pendingInquiryCount: 0 };
+const empty: StudentDashboardData = { courses: [], nextActivityByCourse: {}, nextClass: null, upcomingClasses: [], pendingAssignments: [], pendingAssignmentCount: 0, pendingInquiries: [], pendingInquiryCount: 0 };
 const assignment: Assignment = { ...base, id: "tp-1", title: "Analizar una respuesta", description: "", course: course.id, dueDate: "2026-11-03T18:00:00Z" };
 
 describe("vistas compactas del estudiante", () => {

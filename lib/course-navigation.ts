@@ -3,9 +3,25 @@ import { getCourseGame } from "@/lib/course-game/catalog";
 
 export interface StudentCourseNavigationItem { href: string; label: string; icon: string; isActive?: boolean }
 
+function courseOverviewHref(course: Course) {
+  const base = `/estudiantes/cursos/${course.id}`;
+  return getCourseGame(course) ? `${base}?vista=clasica` : base;
+}
+
+export function activityReturnLink(course: Course, section: "clases" | "trabajos", week?: string) {
+  const overview = courseOverviewHref(course);
+  if (course.organizationMode !== "semanal") {
+    return { href: `${overview}#${section}`, label: section === "clases" ? "Volver a clases" : "Volver a trabajos prácticos" };
+  }
+  if (!week) return { href: `${overview}#semanas`, label: course.sprintsEnabled ? "Volver a sprints" : "Volver a unidades" };
+  const separator = overview.includes("?") ? "&" : "?";
+  const id = encodeURIComponent(week);
+  return { href: `${overview}${separator}unidad=${id}#unit-${id}`, label: course.sprintsEnabled ? "Volver al sprint" : "Volver a la unidad" };
+}
+
 export function studentCourseNavigation(course: Course, current = "resumen"): StudentCourseNavigationItem[] {
   const base = `/estudiantes/cursos/${course.id}`;
-  const overview = getCourseGame(course) ? `${base}?vista=clasica` : base;
+  const overview = courseOverviewHref(course);
   return [
     { href: overview, label: "Resumen", icon: "dashboard", isActive: current === "resumen" },
     ...(getCourseGame(course) ? [{ href: `${base}/aventura`, label: "Aventura", icon: "explore", isActive: current === "aventura" }] : []),

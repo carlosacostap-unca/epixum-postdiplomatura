@@ -5,6 +5,16 @@ import type { Link as LinkType } from '@/types';
 import { EmptyState, useToast } from '@/components/ui';
 import { getResourceDownloadUrl } from '@/lib/actions';
 
+function resourceAction(link: LinkType, file: boolean) {
+  if (file) return { label: 'Descargar archivo', icon: 'download' };
+  const host = URL.canParse(link.url) ? new URL(link.url).hostname : '';
+  if (host === 'meet.google.com') return { label: 'Ingresar a la videollamada', icon: 'videocam' };
+  if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(host)) {
+    return { label: /grabaci[oó]n/i.test(link.title) ? 'Ver grabación' : 'Ver video', icon: 'play_circle' };
+  }
+  return { label: 'Abrir enlace', icon: 'open_in_new' };
+}
+
 export function ResourceReader({
   links,
   heading = 'Material de estudio',
@@ -43,6 +53,24 @@ export function ResourceReader({
 
   return <section aria-label={heading} className="space-y-5">
     {showHeading && <div><h2 className="font-headline text-xl font-bold">{heading}</h2><p className="mt-1 text-sm text-[var(--color-on-surface-variant)]">{links.length} {links.length === 1 ? 'recurso disponible' : 'recursos disponibles'}</p></div>}
-    <div className="grid gap-3 md:grid-cols-2">{links.map((link) => <a key={link.id} href={isFile(link) ? '#' : link.url} target="_blank" rel="noopener noreferrer" onClick={(event) => open(event, link)} aria-busy={downloadingId === link.id} className="flex min-w-0 items-center gap-4 rounded-[var(--epixum-radius-lg)] border border-[var(--color-outline-variant)] bg-[var(--color-surface-container-low)] p-4 transition-colors hover:bg-[var(--color-surface-container)]"><span className={`material-symbols-outlined flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary)]/10 text-xl text-[var(--color-primary)] ${downloadingId === link.id ? 'animate-spin' : ''}`} aria-hidden="true">{downloadingId === link.id ? 'progress_activity' : isFile(link) ? 'download' : 'open_in_new'}</span><span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{downloadingId === link.id ? 'Preparando descarga…' : link.title}</span><span className="block truncate text-sm text-[var(--color-on-surface-variant)]">{isFile(link) ? 'Archivo descargable' : link.url}</span></span></a>)}</div>
+    <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 16rem), 1fr))' }}>
+      {links.map(link => {
+        const file = isFile(link);
+        const action = resourceAction(link, file);
+        const busy = downloadingId === link.id;
+        const title = link.title && link.title !== link.url ? link.title : '';
+        return <a key={link.id} href={file ? '#' : link.url} target="_blank" rel="noopener noreferrer"
+          onClick={event => open(event, link)} aria-busy={busy}
+          className="flex min-w-0 items-center gap-3 rounded-[var(--epixum-radius-lg)] border border-[var(--color-outline-variant)] bg-[var(--color-surface-container-low)] p-4 transition-colors hover:bg-[var(--color-surface-container)]">
+          <span className="material-symbols-outlined flex size-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary)]/10 text-[var(--color-primary)]" aria-hidden="true">
+            {busy ? 'progress_activity' : action.icon}
+          </span>
+          <span className="min-w-0">
+            <strong className="block break-words text-sm">{title || action.label}</strong>
+            <span className="text-sm text-[var(--color-primary)]">{busy ? 'Preparando descarga…' : title ? action.label : 'Abrir en otra pestaña'}</span>
+          </span>
+        </a>;
+      })}
+    </div>
   </section>;
 }

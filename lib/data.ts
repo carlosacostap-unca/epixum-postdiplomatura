@@ -246,6 +246,7 @@ export interface StudentDashboardData {
   courses: Course[];
   nextActivityByCourse: Record<string, { date?: string; href: string; title: string; type: "class" | "assignment" }>;
   nextClass: StudentDashboardClass | null;
+  upcomingClasses: StudentDashboardClass[];
   pendingAssignments: StudentDashboardAssignment[];
   pendingAssignmentCount: number;
   pendingInquiries: Inquiry[];
@@ -255,12 +256,12 @@ export interface StudentDashboardData {
 export async function getStudentDashboardData(studentId: string): Promise<StudentDashboardData> {
   const courses = await getStudentCourses(studentId);
   if (courses.length === 0) {
-    return { courses, nextActivityByCourse: {}, nextClass: null, pendingAssignments: [], pendingAssignmentCount: 0, pendingInquiries: [], pendingInquiryCount: 0 };
+    return { courses, nextActivityByCourse: {}, nextClass: null, upcomingClasses: [], pendingAssignments: [], pendingAssignmentCount: 0, pendingInquiries: [], pendingInquiryCount: 0 };
   }
 
   const pb = await createServerClient();
   const courseIds = courses.map((course) => course.id);
-  const [rawClasses, rawAssignments, inquiryResult] = await Promise.all([
+  const [rawClasses, rawAssignments, rawInquiries] = await Promise.all([
     pb.collection("classes").getFullList<StudentDashboardClass>({
       filter: relationFilter(pb, "course", courseIds),
       sort: "date",
@@ -271,10 +272,11 @@ export async function getStudentDashboardData(studentId: string): Promise<Studen
       sort: "dueDate",
       expand: "course",
     }),
-    pb.collection("inquiries").getList<Inquiry>(1, 5, {
+    pb.collection("inquiries").getFullList<Inquiry>({
       filter: `${relationFilter(pb, "course", courseIds)} && author = ${JSON.stringify(studentId)} && status = "Pendiente"`,
       sort: "-updated",
-      expand: "course,class,assignment,week",
+      fields: "id,title,course,week,expand.course.title",
+      expand: "course",
     }),
   ]);
 
@@ -288,7 +290,7 @@ export async function getStudentDashboardData(studentId: string): Promise<Studen
     Boolean(record.course && (!weeklyCourseIdSet.has(record.course) || (record.week && visibleWeekIdSet.has(record.week))));
   const classes = rawClasses.filter(isDashboardRecordVisible);
   const assignments = rawAssignments.filter(isDashboardRecordVisible);
-  const visiblePendingInquiries = inquiryResult.items.filter(isDashboardRecordVisible);
+  const visiblePendingInquiries = rawInquiries.filter(isDashboardRecordVisible);
 
   const assignmentIds = assignments.map((assignment) => assignment.id);
   const deliveries = assignmentIds.length > 0
@@ -306,7 +308,8 @@ export async function getStudentDashboardData(studentId: string): Promise<Studen
       if (!b.dueDate) return -1;
       return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
     });
-  const nextClass = classes.find((classItem) => Boolean(classItem.date && new Date(classItem.date) >= now)) ?? null;
+  const upcomingClasses = classes.filter(item => item.date && new Date(item.date) >= now);
+  const nextClass = upcomingClasses[0] ?? null;
   const nextActivityByCourse: StudentDashboardData["nextActivityByCourse"] = {};
   for (const course of courses) {
     const courseClass = classes.find((classItem) => classItem.course === course.id && classItem.date && new Date(classItem.date) >= now);
@@ -326,6 +329,7 @@ export async function getStudentDashboardData(studentId: string): Promise<Studen
     courses,
     nextActivityByCourse,
     nextClass,
+    upcomingClasses,
     pendingAssignments: pendingAssignments.slice(0, 6),
     pendingAssignmentCount: pendingAssignments.length,
     pendingInquiries: visiblePendingInquiries,

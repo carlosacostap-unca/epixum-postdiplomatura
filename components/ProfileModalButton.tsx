@@ -6,12 +6,14 @@ import { updateUserProfile } from "@/lib/actions-users";
 import type { User } from "@/types";
 import { Badge, Button, Dialog, Field, useToast } from "@/components/ui";
 import { cx } from "@/components/ui/styles";
+import LogoutButton from "@/components/LogoutButton";
 import Image from "next/image";
 
 interface ProfileModalButtonProps {
   children?: ReactNode;
   className?: string;
   compact?: boolean;
+  showLogout?: boolean;
   pocketbaseUrl: string;
   user: User;
 }
@@ -79,7 +81,7 @@ function ProfileAvatar({ user, pocketbaseUrl }: { user: User; pocketbaseUrl: str
   );
 }
 
-export default function ProfileModalButton({ children, className, compact = false, pocketbaseUrl, user }: ProfileModalButtonProps) {
+export default function ProfileModalButton({ children, className, compact = false, showLogout = false, pocketbaseUrl, user }: ProfileModalButtonProps) {
   const router = useRouter();
   const { notify } = useToast();
   const [isOpen, setIsOpen] = useState(false);
@@ -169,9 +171,12 @@ export default function ProfileModalButton({ children, className, compact = fals
               <Button type="submit" form="profile-form" isPending={isSaving} pendingLabel="Guardando…">Guardar cambios</Button>
             </>
           ) : (
+            <>
+            {showLogout && <LogoutButton className="student-logout" />}
             <Button leadingIcon={<span className="material-symbols-outlined" aria-hidden="true">edit</span>} onClick={() => setIsEditing(true)}>
               Editar perfil
             </Button>
+            </>
           )
         }
       >

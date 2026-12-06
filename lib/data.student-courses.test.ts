@@ -2,17 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getList: vi.fn(),
+  getFullList: vi.fn(),
 }));
 
 vi.mock("./pocketbase-server", () => ({
   createServerClient: vi.fn(async () => ({
     authStore: { model: null },
-    collection: () => ({ getList: mocks.getList }),
+    collection: (name: string) => ({ getList: mocks.getList, getFullList: () => mocks.getFullList(name) }),
     filter: (template: string) => template.startsWith("course") ? "course-filter" : "student-filter",
   })),
 }));
 
-import { getCourseStudents, getStudentCourses } from "./data";
+import { getCourseStudents, getStudentCourses, getStudentDashboardData } from "./data";
 
 describe("getStudentCourses", () => {
   beforeEach(() => mocks.getList.mockReset());
@@ -40,6 +41,20 @@ describe("getStudentCourses", () => {
       expand: "course,course.teachers",
     });
   });
+});
+
+it("cuenta todas las consultas pendientes visibles aunque superen cinco", async () => {
+  const course = { id: "curso", organizationMode: "semanal" };
+  mocks.getList.mockResolvedValue({ items: [{ expand: { course } }], totalPages: 1 });
+  const consultas = Array.from({ length: 8 }, (_, index) => ({ id: String(index), course: course.id, week: "publicada" }));
+  mocks.getFullList.mockImplementation((name: string) => {
+    if (name === "course_weeks") return [{ id: "publicada", status: "publicada" }];
+    if (name === "inquiries") return [{ id: "oculta", course: course.id, week: "borrador" }, ...consultas];
+    return [];
+  });
+  const dashboard = await getStudentDashboardData("estudiante");
+  expect(dashboard.pendingInquiryCount).toBe(8);
+  expect(dashboard.pendingInquiries).toEqual(consultas);
 });
 
 describe("getCourseStudents", () => {

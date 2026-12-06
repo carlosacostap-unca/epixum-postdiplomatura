@@ -13,7 +13,7 @@ import { StudentAction, StudentIcon, StudentInquiries, StudentMetrics, StudentPa
 
 export function StudentClassRow({ courseId, item, nextClass, now }: { courseId: string; item: Class; nextClass?: string; now: Date }) {
   const future = Boolean(item.date && new Date(item.date) >= now);
-  return <Link href={`/estudiantes/cursos/${courseId}/clases/${item.id}`} className="student-resource-row"><StudentIcon name="play_circle" /><div><h4>{item.title}</h4><p className="student-secondary">Clase · {item.date ? <FormattedDate date={item.date} showTime /> : "Sin fecha"}</p></div><Badge tone={item.id === nextClass ? "success" : "neutral"}>{item.id === nextClass ? "Próxima" : future ? "Programada" : "Disponible"}</Badge><StudentIcon name="chevron_right" /></Link>;
+  return <Link href={`/estudiantes/cursos/${courseId}/clases/${item.id}`} className="student-resource-row"><StudentIcon name="play_circle" /><div><h4>{item.title}</h4><p className="student-secondary">{item.date ? <FormattedDate date={item.date} showTime /> : "Sin fecha"}</p></div><Badge tone={item.id === nextClass ? "success" : "neutral"}>{item.id === nextClass ? "Próxima" : future ? "Programada" : "Disponible"}</Badge><StudentIcon name="chevron_right" /></Link>;
 }
 
 export function StudentAssignmentRow({ courseId, assignment, delivery, now }: { courseId: string; assignment: Assignment; delivery?: Delivery | null; now: Date }) {
@@ -66,7 +66,16 @@ export default function StudentCourseOverview({ course, modules, classes, assign
         {weekly ? <StudentPanel id="semanas" title={course.sprintsEnabled ? "Módulos y sprints" : "Unidades del curso"} action={<span className="student-secondary">{visibleGroups.length} {course.sprintsEnabled ? "sprints" : "publicadas"}</span>}>
           {visibleGroups.length ? <div className="student-units"><ModuleGroups assignmentHref={id => `${base}/tps/${id}`} modules={course.sprintsEnabled ? modules : undefined} groups={visibleGroups} render={group => <details key={group.week.id} id={`unit-${group.week.id}`} className="student-unit" open={group.week.id === activeGroupId}>
             <summary>{!course.sprintsEnabled && <span className="student-unit-number">{String(group.week.number).padStart(2, "0")}</span>}<div><h3>{course.sprintsEnabled && `Sprint ${group.week.number} · `}{group.week.title}</h3><p className="student-secondary">{group.classes.length} clases · {group.assignments.length} trabajos · {group.inquiries.length} consultas</p>{(group.week.startDate || group.week.endDate) && <p className="student-secondary">{group.week.startDate && <FormattedDate date={group.week.startDate} />}{group.week.endDate && <> — <FormattedDate date={group.week.endDate} /></>}</p>}</div><StudentIcon name="expand_more" /></summary>
-            <div className="student-unit-content">{group.classes.map(item => <StudentClassRow key={item.id} courseId={course.id} item={item} nextClass={nextClass?.id} now={now} />)}{group.assignments.map(assignment => <StudentAssignmentRow key={assignment.id} courseId={course.id} assignment={assignment} delivery={deliveryByAssignment.get(assignment.id)} now={now} />)}{!group.classes.length && !group.assignments.length && !group.inquiries.length && <p className="student-empty-text">{course.sprintsEnabled ? "Este sprint" : "Esta unidad"} todavía no tiene contenido.</p>}
+            <div className="student-unit-content">
+              <div className="student-unit-columns">
+                {group.classes.length > 0 && <section><h4>Clases</h4>{group.classes.map(item =>
+                  <StudentClassRow key={item.id} courseId={course.id} item={item} nextClass={nextClass?.id} now={now} />
+                )}</section>}
+                {group.assignments.length > 0 && <section><h4>Trabajos prácticos</h4>{group.assignments.map(assignment =>
+                  <StudentAssignmentRow key={assignment.id} courseId={course.id} assignment={assignment} delivery={deliveryByAssignment.get(assignment.id)} now={now} />
+                )}</section>}
+              </div>
+              {!group.classes.length && !group.assignments.length && !group.inquiries.length && <p className="student-empty-text">{course.sprintsEnabled ? "Este sprint" : "Esta unidad"} todavía no tiene contenido.</p>}
               <div className="student-unit-actions"><Link className="student-text-action" href={`${base}/consultas/nueva?semana=${group.week.id}`}><StudentIcon name="chat_bubble_outline" />Hacer una consulta</Link>{group.inquiries.length > 0 && <Link className="student-text-action" href={`${base}/consultas?semana=${group.week.id}`}>Ver {group.inquiries.length} {group.inquiries.length === 1 ? "consulta" : "consultas"}<StudentIcon name="arrow_forward" /></Link>}</div>
             </div>
           </details>} /></div> : <EmptyState icon="view_agenda" title={course.sprintsEnabled ? "Todavía no hay sprints publicados" : "Todavía no hay unidades publicadas"} description="El contenido aparecerá cuando el docente lo publique." />}

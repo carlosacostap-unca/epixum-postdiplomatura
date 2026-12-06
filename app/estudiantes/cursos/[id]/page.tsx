@@ -22,13 +22,13 @@ import { getFinalMakeupFeedback } from "@/lib/final-makeup-feedback";
 
 export const dynamic = "force-dynamic";
 
-export default async function EstudianteCoursePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ vista?: string | string[] }> }) {
+export default async function EstudianteCoursePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ vista?: string | string[]; unidad?: string }> }) {
   const { id } = await params;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const course = await getCourse(id);
   if (!course || !(await isStudentEnrolled(course.id, user.id))) redirect("/estudiantes");
-  const { vista } = (await searchParams) ?? {};
+  const { vista, unidad } = (await searchParams) ?? {};
   if (vista !== 'clasica' && getCourseGame(course) && !course.teachers?.includes(user.id)) redirect(`/estudiantes/cursos/${course.id}/aventura`);
 
   const weekly = course.organizationMode === "semanal";
@@ -64,7 +64,7 @@ export default async function EstudianteCoursePage({ params, searchParams }: { p
     inquiries: group.inquiries.filter((item) => visibleInquiryIds.has(item.id)),
   })) || [];
 
-  const activeGroup = visibleGroups.find((group) => group.assignments.some((item) => item.id === nextAssignment?.id) || group.classes.some((item) => item.id === nextClass?.id)) || visibleGroups[0];
+  const activeGroup = visibleGroups.find(group => group.week.id === unidad) || visibleGroups.find((group) => group.assignments.some((item) => item.id === nextAssignment?.id) || group.classes.some((item) => item.id === nextClass?.id)) || visibleGroups[0];
 
   const [makeup, fiaEnrollment, dspMakeup, singleOutcome, finalFeedback] = await Promise.all([
     getPendingFiaMakeup(course.id, user.id),

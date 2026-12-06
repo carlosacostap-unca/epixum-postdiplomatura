@@ -161,7 +161,17 @@ export default function TpStudentDelivery({ assignmentId, courseId, delivery, du
       </Card>
     )}
 
-    {delivery?.status === "published" && <Card><CardContent className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-headline text-xl font-bold">Devolución del docente</h3>{delivery.verdict && <Badge tone={delivery.verdict === "Aprobado" ? "success" : delivery.verdict === "Desaprobado" ? "error" : "warning"}>{delivery.verdict}</Badge>}</div>{typeof delivery.grade === "number" && <p className="font-headline text-3xl font-bold text-[var(--color-primary)]">Nota: {delivery.grade}</p>}<p className="reading-content whitespace-pre-wrap text-[var(--color-on-surface-variant)]">{delivery.feedback || "La evaluación fue publicada sin comentario adicional."}</p></CardContent></Card>}
+    {delivery?.status === "published" && <Card><CardContent className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-headline text-xl font-bold">Devolución del docente</h3>
+        {delivery.verdict && <Badge tone={delivery.verdict === "Aprobado" ? "success" : delivery.verdict === "Desaprobado" ? "error" : "warning"}>{delivery.verdict}</Badge>}
+      </div>
+      {typeof delivery.grade === "number" && <p className="font-headline text-3xl font-bold text-[var(--color-primary)]">Nota: {delivery.grade}</p>}
+      {delivery.feedback ? <details className="student-feedback" open={delivery.verdict === "Corregir y reenviar"}>
+        <summary>Devolución completa</summary>
+        <p className="reading-content whitespace-pre-wrap text-[var(--color-on-surface-variant)]">{delivery.feedback}</p>
+      </details> : <p className="student-secondary">La evaluación fue publicada sin comentario adicional.</p>}
+    </CardContent></Card>}
 
     {previousEvaluation && <Card><CardContent className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-headline text-xl font-bold">Devolución anterior</h3><p className="mt-1 text-sm text-[var(--color-on-surface-variant)]">Corresponde a la versión previa; tu reenvío todavía no fue evaluado.</p></div><Badge tone="warning">{previousEvaluation.verdict}</Badge></div>{typeof previousEvaluation.grade === "number" && <p className="font-headline text-3xl font-bold text-[var(--color-primary)]">Nota: {previousEvaluation.grade}</p>}<p className="reading-content whitespace-pre-wrap text-[var(--color-on-surface-variant)]">{previousEvaluation.feedback}</p></CardContent></Card>}
 
