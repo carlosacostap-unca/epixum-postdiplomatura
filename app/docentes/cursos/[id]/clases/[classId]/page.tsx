@@ -1,4 +1,6 @@
 import { PublicationBadge } from '@/components/course/PublicationBadge';
+import { ModularClassStages } from '@/components/course/ModularClassStages';
+import { usesClassStages } from '@/lib/class-stages';
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import FormattedDate from "@/components/FormattedDate";
@@ -18,6 +20,7 @@ export default async function TeacherClassManagementPage({ params }: { params: P
   const classData = await getClass(classId);
   if (classData.course !== course.id) redirect(`/docentes/cursos/${course.id}#clases`);
   const links = await getLinks(classData.id, "class");
+  const resources = <ResourceList links={links} classId={classData.id} courseId={course.id} />;
 
   return (
     <div className="page-container space-y-8">
@@ -37,7 +40,7 @@ export default async function TeacherClassManagementPage({ params }: { params: P
         </CardContent></Card>
       </section>
 
-      <ResourceList links={links} classId={classData.id} courseId={course.id} />
+      {usesClassStages(course) ? <ModularClassStages teacher course={course} lesson={classData} resources={resources} /> : resources}
       {course.interactiveClassesEnabled && <section aria-labelledby="class-interactive-title">
         <Card><CardContent className="space-y-4">
           <h2 id="class-interactive-title" className="font-headline text-2xl font-bold">Clases interactivas</h2>
