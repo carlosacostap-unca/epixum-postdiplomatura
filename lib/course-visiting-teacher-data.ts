@@ -24,11 +24,11 @@ export async function getVisitingTeacherCourse(courseId: string) {
   const service = await createServiceClient();
   const [content, features] = await Promise.all([
     readCourseTeachingContent(service, courseId, true),
-    service.collection('courses').getOne<Course>(courseId, { fields: 'sprintsEnabled,examsEnabled,preparationEnabled,surveysEnabled' }),
+    service.collection('courses').getOne<Course>(courseId, { fields: 'organizationMode,sprintsEnabled,examsEnabled,preparationEnabled,surveysEnabled' }),
   ]);
   const filter = service.filter('course = {:courseId}', { courseId });
   const [modules, quizzes, exams, surveys, reviews] = await Promise.all([
-    features.sprintsEnabled ? service.collection('course_modules').getFullList<CourseModule>({ filter, sort: 'number', fields: 'id,number,title' }) : [],
+    (features.sprintsEnabled || features.organizationMode === 'modulos_clases') ? service.collection('course_modules').getFullList<CourseModule>({ filter, sort: 'number', fields: 'id,number,title' }) : [],
     features.preparationEnabled ? service.collection('practice_quizzes').getFullList<PracticeQuiz>({ filter, sort: 'title', fields: 'id,title,description,questions' }) : [],
     features.examsEnabled ? service.collection('course_exams').getFullList<CourseExam>({ filter, sort: 'opensAt,title', fields: 'id,title,description,opensAt,questions,sessions' }) : [],
     features.surveysEnabled ? service.collection('course_surveys').getFullList<CourseSurvey>({ filter, sort: 'title', fields: 'id,title,description,questions' }) : [],

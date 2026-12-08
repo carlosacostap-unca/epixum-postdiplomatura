@@ -1,13 +1,14 @@
 "use client";
 
+import { ClassModuleField } from "@/components/course/ClassModuleField";
 import { useState } from "react";
 import { PublicationField } from "@/components/course/PublicationField";
 import { useRouter } from "next/navigation";
 import { updateClass } from "@/lib/actions";
-import { Class, CourseWeek } from "@/types";
+import { Class, CourseModule, CourseWeek } from "@/types";
 import { format } from "date-fns";
 
-export default function EditClassForm({ modular, courseId, classData, weeks }: { modular?: boolean; courseId: string; classData: Class; weeks: CourseWeek[] }) {
+export default function EditClassForm({ modules, modular, courseId, classData, weeks }: { modules?: CourseModule[]; modular?: boolean; courseId: string; classData: Class; weeks: CourseWeek[] }) {
   const [title, setTitle] = useState(classData.title || "");
   const [description, setDescription] = useState(classData.description || "");
   
@@ -122,6 +123,7 @@ export default function EditClassForm({ modular, courseId, classData, weeks }: {
           </div>
         </div>
 
+        {modules && <ClassModuleField modules={modules} selected={classData.module} />}
         {weeks.length > 0 ? <div>
           <label htmlFor="week" className="block text-[11px] font-bold tracking-[0.2em] uppercase text-[var(--color-on-surface-variant)] mb-3">{modular ? "Sprint" : "Unidad"}</label>
           <select id="week" value={week} onChange={(event) => setWeek(event.target.value)} className="w-full bg-[var(--color-surface-container-lowest)] border border-[var(--color-outline-variant)]/30 rounded-[1.5rem] px-6 py-4 text-[var(--color-on-surface)] focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)] transition-all outline-none">

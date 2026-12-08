@@ -1,3 +1,4 @@
+import { ClassModuleGroups } from "@/components/course/ClassModuleGroups";
 import { ModuleGroups } from "@/components/course/ModuleGroups";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -80,7 +81,7 @@ export default function StudentCourseOverview({ course, modules, classes, assign
             </div>
           </details>} /></div> : <EmptyState icon="view_agenda" title={course.sprintsEnabled ? "Todavía no hay sprints publicados" : "Todavía no hay unidades publicadas"} description="El contenido aparecerá cuando el docente lo publique." />}
         </StudentPanel> : <div className="student-traditional-content">
-          <StudentPanel id="clases" title="Clases y materiales">{classes.length ? classes.map(item => <StudentClassRow key={item.id} courseId={course.id} item={item} nextClass={nextClass?.id} now={now} />) : <p className="student-empty-text">Todavía no hay clases publicadas.</p>}</StudentPanel>
+          <StudentPanel id="clases" title={course.organizationMode === "modulos_clases" ? "Módulos y clases" : "Clases y materiales"}>{classes.length ? <ClassModuleGroups modules={modules} classes={classes} assignments={assignments} base={base} renderClass={item => <StudentClassRow key={item.id} courseId={course.id} item={item} nextClass={nextClass?.id} now={now} />} /> : <p className="student-empty-text">Todavía no hay clases publicadas.</p>}</StudentPanel>
           <StudentPanel id="trabajos" title="Trabajos prácticos">{assignments.length ? assignments.map(assignment => <StudentAssignmentRow key={assignment.id} courseId={course.id} assignment={assignment} delivery={deliveryByAssignment.get(assignment.id)} now={now} />) : <p className="student-empty-text">Todavía no hay trabajos disponibles.</p>}</StudentPanel>
         </div>}
         <aside className="student-support-column" aria-label="Acompañamiento del curso">

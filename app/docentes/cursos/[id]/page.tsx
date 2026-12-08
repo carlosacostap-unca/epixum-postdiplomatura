@@ -1,4 +1,6 @@
 import { getCourseGame } from '@/lib/course-game/catalog';
+import { ClassModuleGroups } from "@/components/course/ClassModuleGroups";
+import { ModuleEditor } from "@/components/course/ModuleEditor";
 import { PublicationBadge } from '@/components/course/PublicationBadge';
 import Link from "next/link";
 import FormattedDate from "@/components/FormattedDate";
@@ -13,6 +15,7 @@ import {
   getClassesByCourse,
   getCourse,
   getCourseOrganizationData,
+  getCourseModules,
   getDeliveries,
 } from "@/lib/data";
 import { getCurrentUser } from "@/lib/pocketbase-server";
@@ -38,9 +41,10 @@ export default async function TeacherCourseManagementPage({ params }: { params: 
   if (!course?.teachers?.includes(user.id)) redirect("/docentes");
 
   const weekly = course.organizationMode === "semanal";
-  const [organization, studentProgress] = await Promise.all([
+  const [organization, studentProgress, modules] = await Promise.all([
     weekly ? getCourseOrganizationData(course) : null,
     getStudentProgress(course.id),
+    course.organizationMode === "modulos_clases" ? getCourseModules(course.id) : undefined,
   ]);
   const [classes, assignments, inquiries] = organization
     ? [organization.allClasses, organization.allAssignments, organization.allInquiries]
@@ -111,22 +115,24 @@ export default async function TeacherCourseManagementPage({ params }: { params: 
         <TeacherWeeklyCourseManager modular={course.sprintsEnabled} modules={organization.modules} courseId={course.id} weeks={organization.weeks} groups={organization.groups} unassigned={organization.unassigned} />
       ) : <><section id="clases" aria-labelledby="classes-title" className="scroll-mt-6 space-y-5">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div><h2 id="classes-title" className="font-headline text-2xl font-bold md:text-3xl">Clases</h2><p className="mt-1 text-[var(--color-on-surface-variant)]">Sesiones y materiales del curso.</p></div>
-          <Link href={`/docentes/cursos/${course.id}/clases/nueva`} className={primaryLink}><span className="material-symbols-outlined text-lg" aria-hidden="true">add</span>Nueva clase</Link>
+          <div><h2 id="classes-title" className="font-headline text-2xl font-bold md:text-3xl">{modules ? "Módulos y clases" : "Clases"}</h2><p className="mt-1 text-[var(--color-on-surface-variant)]">Sesiones y materiales del curso.</p></div>
+          {(!modules || modules.length > 0) && <Link href={`/docentes/cursos/${course.id}/clases/nueva`} className={primaryLink}><span className="material-symbols-outlined text-lg" aria-hidden="true">add</span>Nueva clase</Link>}
         </div>
-        {classes.length === 0 ? (
+        {modules && <ModuleEditor courseId={course.id} modules={modules} assignments={assignments} />}
+        {classes.length === 0 && !modules?.length ? (
+          modules ? <EmptyState icon="view_agenda" title="Todavía no hay módulos" description="Abrí Administrar módulos y creá el primero para agregar sus clases." /> :
           <EmptyState icon="menu_book" title="Todavía no hay clases" description="Programá la primera clase y después agregá sus recursos." action={<Link href={`/docentes/cursos/${course.id}/clases/nueva`} className={primaryLink}>Programar clase</Link>} />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {chronologicalClasses.map((classItem) => (
+          <ClassModuleGroups modules={modules} classes={chronologicalClasses} gridClass="grid gap-4 md:grid-cols-2"
+            assignments={assignments} base={`/docentes/cursos/${course.id}`} teacher
+            renderClass={classItem => (
               <Link key={classItem.id} href={`/docentes/cursos/${course.id}/clases/${classItem.id}`} className="rounded-[var(--epixum-radius-xl)] focus-visible:outline-offset-4">
                 <Card className="h-full transition-colors hover:bg-[var(--color-surface-container)]"><CardContent>
                   <div className="flex items-start justify-between gap-4"><h3 className="font-headline text-xl font-bold">{classItem.title}</h3><PublicationBadge status={classItem.publicationStatus} publishAt={classItem.publishAt} /><span className="material-symbols-outlined text-[var(--color-primary)]" aria-hidden="true">arrow_forward</span></div>
                   <p className="mt-3 text-sm text-[var(--color-on-surface-variant)]">{classItem.date ? <FormattedDate date={classItem.date} showTime /> : "Sin fecha programada"}</p>
                 </CardContent></Card>
               </Link>
-            ))}
-          </div>
+            )} />
         )}
       </section>
 

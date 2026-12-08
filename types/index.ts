@@ -7,7 +7,7 @@ export interface BaseModel {
 }
 
 export type UserRole = 'admin' | 'docente' | 'estudiante';
-export type CourseOrganizationMode = 'tradicional' | 'semanal';
+export type CourseOrganizationMode = 'tradicional' | 'semanal' | 'modulos_clases';
 export type CourseEnrollmentMode = 'clave' | 'invitacion_contrasena';
 export type CourseWeekStatus = 'borrador' | 'publicada' | 'programada';
 export type CourseInvitationStatus = 'pendiente' | 'activada' | 'revocada';
@@ -44,6 +44,7 @@ export interface Class extends BaseModel {
   date: string;
   course?: string; // Relation to Course ID
   week?: string; // Optional relation to CourseWeek ID
+  module?: string; // Direct relation to CourseModule
   // Expanding relations
   expand?: {
     links?: Link[];

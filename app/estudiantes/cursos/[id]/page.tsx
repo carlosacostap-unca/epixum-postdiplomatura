@@ -4,7 +4,7 @@ import { CourseOnboardingSummary } from "@/components/onboarding/CourseOnboardin
 import StudentCourseOverview from "@/components/student/StudentCourseOverview";
 import { getInquiries } from "@/lib/actions-inquiries";
 import { isWeekEffectivelyVisible } from "@/lib/course-weeks";
-import { getAssignmentsByCourse, getClassesByCourse, getCourse, getCourseOrganizationData, getUserDelivery, isStudentEnrolled } from "@/lib/data";
+import { getAssignmentsByCourse, getClassesByCourse, getCourse, getCourseOrganizationData, getCourseModules, getUserDelivery, isStudentEnrolled } from "@/lib/data";
 import { getCurrentUser } from "@/lib/pocketbase-server";
 import { canSubmitAssignment } from "@/lib/assignment-deadline";
 import { getCourseGame } from "@/lib/course-game/catalog";
@@ -66,12 +66,13 @@ export default async function EstudianteCoursePage({ params, searchParams }: { p
 
   const activeGroup = visibleGroups.find(group => group.week.id === unidad) || visibleGroups.find((group) => group.assignments.some((item) => item.id === nextAssignment?.id) || group.classes.some((item) => item.id === nextClass?.id)) || visibleGroups[0];
 
-  const [makeup, fiaEnrollment, dspMakeup, singleOutcome, finalFeedback] = await Promise.all([
+  const [makeup, fiaEnrollment, dspMakeup, singleOutcome, finalFeedback, modules] = await Promise.all([
     getPendingFiaMakeup(course.id, user.id),
     course.id === fiaCourseId ? createServiceClient().then(service => getFiaEnrollment(service, user.id)) : null,
     getPendingDspMakeup(course.id, user.id),
     getSingleMakeupOutcome(course.id, user.id),
     getFinalMakeupFeedback(course.id, user.id),
+    course.organizationMode === "modulos_clases" ? getCourseModules(course.id) : organization?.modules,
   ]);
   const makeupOutcome = finalFeedback || singleOutcome;
   return <StudentCourseOverview
@@ -88,7 +89,7 @@ export default async function EstudianteCoursePage({ params, searchParams }: { p
     pendingAssignments={pendingAssignments}
     pendingInquiries={pendingInquiries}
     deliveryByAssignment={deliveryByAssignment}
-    modules={organization?.modules}
+    modules={modules}
     visibleGroups={visibleGroups}
     activeGroupId={activeGroup?.week.id}
     nextClass={nextClass}

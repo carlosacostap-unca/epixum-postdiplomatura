@@ -1,12 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Class, Course, CourseWeek } from "@/types";
 import CoursePage from "@/app/estudiantes/cursos/[id]/page";
 
-const mocks = vi.hoisted(() => ({ user: vi.fn(), course: vi.fn(), enrolled: vi.fn(), organization: vi.fn(), classes: vi.fn(), assignments: vi.fn(), inquiries: vi.fn(), delivery: vi.fn(), push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), course: vi.fn(), enrolled: vi.fn(), modules: vi.fn(), organization: vi.fn(), classes: vi.fn(), assignments: vi.fn(), inquiries: vi.fn(), delivery: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(`redirect:${path}`); }, useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/lib/pocketbase-server", () => ({ getCurrentUser: mocks.user }));
-vi.mock("@/lib/data", () => ({ getCourse: mocks.course, isStudentEnrolled: mocks.enrolled, getCourseOrganizationData: mocks.organization, getClassesByCourse: mocks.classes, getAssignmentsByCourse: mocks.assignments, getUserDelivery: mocks.delivery }));
+vi.mock("@/lib/data", () => ({ getCourse: mocks.course, getCourseModules: mocks.modules, isStudentEnrolled: mocks.enrolled, getCourseOrganizationData: mocks.organization, getClassesByCourse: mocks.classes, getAssignmentsByCourse: mocks.assignments, getUserDelivery: mocks.delivery }));
 vi.mock("@/lib/actions-inquiries", () => ({ getInquiries: mocks.inquiries }));
 const base = { collectionId: "test", collectionName: "test", created: "", updated: "" };
 const course: Course = { ...base, id: "course-1", title: "Curso de prueba", description: "Descripción", status: "en curso", organizationMode: "semanal" };
@@ -59,6 +59,18 @@ describe("resumen estudiantil del curso", () => {
     render(await CoursePage({ params: Promise.resolve({ id: course.id }), searchParams: Promise.resolve({ unidad: second.id }) }));
     expect(screen.getByText(second.title).closest("details")).toHaveAttribute("open");
     expect(screen.getByText(week.title).closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("agrupa las clases directamente por módulo y conserva las clases anteriores sin asignar", async () => {
+    mocks.course.mockResolvedValue({ ...course, organizationMode: "modulos_clases" });
+    mocks.modules.mockResolvedValue([{ id: "m1", number: 1, title: "Fundamentos" }]);
+    mocks.classes.mockResolvedValue([{ ...lesson, module: "m1" }, { ...lesson, id: "old", title: "Clase anterior" }]);
+    render(await CoursePage({ params: Promise.resolve({ id: course.id }) }));
+    const group = screen.getByRole("heading", { name: "Módulo 1 · Fundamentos" }).closest("section")!;
+    expect(within(group).getByRole("link", { name: /Clase visible/ })).toHaveAttribute("href", "/estudiantes/cursos/course-1/clases/class-1");
+    expect(within(group).queryByText("Clase anterior")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Clases sin módulo" })).toBeInTheDocument();
+    expect(mocks.organization).not.toHaveBeenCalled();
   });
 
   it("conserva las secciones y destinos de un curso tradicional", async () => {

@@ -178,6 +178,22 @@ async function validatedWeekId(pb: ServerPocketBase, courseId: string, value: Fo
   return weekId;
 }
 
+async function classPlacement(pb: ServerPocketBase, courseId: string, formData: FormData) {
+  if (!formData.has('module')) {
+    return { week: await validatedWeekId(pb, courseId, formData.get('week')) };
+  }
+  const moduleId = String(formData.get('module') || '');
+  if (!moduleId) throw new Error('Seleccioná un módulo para la clase.');
+  const module = await pb.collection('course_modules').getOne(moduleId, {
+    fields: 'course,expand.course.organizationMode',
+    expand: 'course',
+  });
+  if (module.course !== courseId || module.expand?.course?.organizationMode !== 'modulos_clases') {
+    throw new Error('Seleccioná un módulo de este curso.');
+  }
+  return { module: moduleId };
+}
+
 async function linkParent(pb: ServerPocketBase, linkId: string) {
   const link = await pb.collection('links').getOne(linkId, { fields: 'class,assignment,content' });
   return getExclusiveResourceParent({ classId: link.class, assignmentId: link.assignment, contentId: link.content });
@@ -382,7 +398,7 @@ export async function createClassForCourse(courseId: string, formData: FormData)
   }
 
   try {
-    const week = await validatedWeekId(pb, courseId, formData.get('week'));
+    const placement = await classPlacement(pb, courseId, formData);
     let dateObj = null;
     if (dateStr) {
       // Check if dateStr is already an ISO string
@@ -401,7 +417,7 @@ export async function createClassForCourse(courseId: string, formData: FormData)
       description,
       date: dateObj,
       course: courseId, // Relacionar directamente la clase con el curso
-      week,
+      ...placement,
       ...scheduledPublicationPatch(formData, true),
     };
     
@@ -466,7 +482,7 @@ export async function updateClass(classId: string, formData: FormData) {
   const timeStr = formData.get('time') as string;
 
   try {
-    const week = await validatedWeekId(pb, scopedCourseId!, formData.get('week'));
+    const placement = await classPlacement(pb, scopedCourseId!, formData);
     let dateObj = null;
     if (dateStr) {
       if (dateStr.includes('T') && dateStr.endsWith('Z')) {
@@ -481,7 +497,7 @@ export async function updateClass(classId: string, formData: FormData) {
       title,
       description,
       date: dateObj,
-      week,
+      ...placement,
       ...scheduledPublicationPatch(formData),
     };
 

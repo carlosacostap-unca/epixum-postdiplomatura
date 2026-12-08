@@ -169,6 +169,7 @@ export default function CourseForm({
           <option value="tradicional">Tradicional · listas de clases, trabajos y consultas</option>
           <option value="semanal">Por unidades</option>
           <option value="sprints">Por módulos y sprints</option>
+          <option value="modulos_clases">Por módulos y clases</option>
         </select>
         <p className="mt-2 text-sm text-[var(--color-on-surface-variant)]">
           Cambiar la modalidad no crea ni elimina contenido. La organización por unidades existente se conserva si después volvés a activarla.

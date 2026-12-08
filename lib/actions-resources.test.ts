@@ -21,6 +21,10 @@ const records = {
   classes: {
     'class-1': { id: 'class-1', course: 'course-1' },
   } as Record<string, Record<string, unknown>>,
+  course_modules: {
+    m1: { course: 'course-1', expand: { course: { organizationMode: 'modulos_clases' } } },
+    m2: { course: 'course-2', expand: { course: { organizationMode: 'modulos_clases' } } },
+  } as Record<string, Record<string, unknown>>,
   assignments: {} as Record<string, Record<string, unknown>>,
   links: {
     'link-1': { id: 'link-1', content: 'content-1', title: 'Archivo', url: 'https://files.example/file.pdf', type: 'file' },
@@ -85,6 +89,19 @@ describe('recursos de contenidos independientes', () => {
     mocks.remove.mockReset();
     mocks.download.mockClear();
     mocks.upload.mockClear();
+  });
+
+  it('crea y mueve clases dentro de módulos del mismo curso sin alterar el sprint previo', async () => {
+    const form = new FormData();
+    form.set('title', 'Clase modular');
+    form.set('module', 'm1');
+    expect(await createClassForCourse('course-1', form)).toMatchObject({ success: true });
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ module: 'm1' }));
+    expect(await updateClass('class-1', form)).toMatchObject({ success: true });
+    expect(mocks.update.mock.lastCall?.[1]).not.toHaveProperty('week');
+    form.set('module', 'm2');
+    expect(await updateClass('class-1', form)).toMatchObject({ success: false });
+    expect(mocks.update).toHaveBeenCalledTimes(1);
   });
 
   it('crea un recurso con contenido como único padre', async () => {

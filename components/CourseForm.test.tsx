@@ -30,6 +30,16 @@ const course: Course = {
 };
 
 describe("CourseForm", () => {
+  it("permite cambiar de módulos y sprints a módulos y clases", async () => {
+    const user = userEvent.setup();
+    vi.mocked(updateCourse).mockResolvedValue({ success: true, courseId: course.id });
+    render(<ToastProvider><CourseForm course={{ ...course, organizationMode: "semanal", sprintsEnabled: true }} availableClasses={[]} availableAssignments={[]} availableInquiries={[]} /></ToastProvider>);
+    const select = screen.getByLabelText("Organización del curso");
+    expect(select).toHaveValue("sprints");
+    await user.selectOptions(select, "Por módulos y clases");
+    await user.click(screen.getByRole("button", { name: "Actualizar curso" }));
+    expect(vi.mocked(updateCourse).mock.lastCall?.[1].get("organizationMode")).toBe("modulos_clases");
+  });
   it("conserva los valores de las secciones ocultas al guardar la configuración compacta", async () => {
     const user = userEvent.setup();
     vi.mocked(updateCourse).mockResolvedValue({ success: true, courseId: course.id });

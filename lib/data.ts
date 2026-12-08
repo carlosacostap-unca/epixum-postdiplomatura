@@ -457,6 +457,14 @@ export interface CourseOrganizationData {
   unassigned: { classes: Class[]; assignments: Assignment[]; inquiries: Inquiry[] };
 }
 
+export async function getCourseModules(courseId: string) {
+  const pb = await createServerClient();
+  return pb.collection('course_modules').getFullList<CourseModule>({
+    filter: pb.filter('course = {:courseId}', { courseId }),
+    sort: 'number,id',
+  });
+}
+
 export async function getCourseOrganizationData(course: Course, now = new Date()): Promise<CourseOrganizationData> {
   const pb = await createServerClient();
   const filter = pb.filter('course = {:courseId}', { courseId: course.id });

@@ -41,7 +41,7 @@ export function courseLearningNavigation(course: Pick<Course, "organizationMode"
     return [{ href: `${base}#semanas`, label: course.sprintsEnabled ? "Sprints" : "Unidades", icon: "view_agenda", isActive: current === "clases" || current === "trabajos" }];
   }
   return [
-    { href: `${base}#clases`, label: "Clases", icon: "menu_book", isActive: current === "clases" },
+    { href: `${base}#clases`, label: course.organizationMode === "modulos_clases" ? "Módulos y clases" : "Clases", icon: "menu_book", isActive: current === "clases" },
     { href: `${base}#trabajos`, label: "Trabajos", icon: "assignment", isActive: current === "trabajos" },
   ];
 }

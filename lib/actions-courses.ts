@@ -15,6 +15,7 @@ function requireAdmin(pb: Awaited<ReturnType<typeof createServerClient>>) {
 }
 
 function parseOrganizationMode(value: FormDataEntryValue | null) {
+  if (value === 'modulos_clases') return value;
   return value === 'semanal' || value === 'sprints' ? 'semanal' as const : 'tradicional' as const;
 }
 

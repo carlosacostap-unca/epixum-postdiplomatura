@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { applyCourseModuleSchema } from './course-module-schema.mjs';
 import { applyWeeklySchema } from './weekly-schema.mjs';
 
 function createFakePocketBase() {
@@ -72,6 +73,41 @@ test('crea el esquema semanal, inicializa cursos y conserva contenido', async ()
   }
   assert.match(collections.get('inquiries').createRule, /class\.course\.id = course\.id/);
   assert.match(collections.get('inquiries').createRule, /assignment\.week\.id = week\.id/);
+});
+
+test('habilita módulos y clases sin modificar registros y conserva las reglas al repetir la configuración', async () => {
+  const { pb, collections, records } = createFakePocketBase();
+  await applyWeeklySchema(pb);
+  const originalClasses = structuredClone(records.classes);
+  await applyCourseModuleSchema(pb);
+  const modules = collections.get('course_modules');
+  const classes = collections.get('classes');
+  assert.match(modules.createRule, /modulos_clases/);
+  assert.match(modules.createRule, /sprintsEnabled/);
+  assert.equal(classes.fields.find(field => field.name === 'module').collectionId, modules.id);
+  assert.match(classes.createRule, /module\.course\.id = course\.id/);
+  assert.match(classes.updateRule, /module:changed = false/);
+  await applyWeeklySchema(pb);
+  await applyCourseModuleSchema(pb);
+  assert.equal(collections.get('classes').createRule, classes.createRule);
+  assert.equal(collections.get('classes').updateRule, classes.updateRule);
+  const mode = collections.get('courses').fields.find(field => field.name === 'organizationMode');
+  assert.deepEqual(mode.values, ['tradicional', 'semanal', 'modulos_clases']);
+  assert.deepEqual(records.classes, originalClasses);
+});
+
+test('amplía la modalidad de módulos existente y conserva restricciones de acceso adicionales', async () => {
+  const { pb, collections } = createFakePocketBase();
+  await applyWeeklySchema(pb);
+  await applyCourseModuleSchema(pb);
+  const modules = collections.get('course_modules');
+  modules.createRule = '(course.sprintsEnabled = true && course.organizationMode = "semanal") && @request.auth.verified = true';
+  modules.deleteRule = null;
+  await applyCourseModuleSchema(pb);
+  const migrated = collections.get('course_modules');
+  assert.match(migrated.createRule, /modulos_clases/);
+  assert.match(migrated.createRule, /@request.auth.verified = true/);
+  assert.equal(migrated.deleteRule, null);
 });
 
 test('la reejecución es idempotente y no duplica campos ni índices', async () => {

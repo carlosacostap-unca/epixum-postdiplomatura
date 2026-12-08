@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import type { Course, CourseWeek } from '@/types';
 import { createServerClient } from './pocketbase-server';
+import { teacherCanManageCourse } from './teacher-scope';
 import { teacherCanManageWeeks, validateCourseWeekInput, weekBelongsToCourse, type CourseWeekInput } from './course-weeks';
 
 type ServerPocketBase = Awaited<ReturnType<typeof createServerClient>>;
@@ -21,13 +22,17 @@ function revalidateWeeklyCourse(courseId: string) {
   revalidatePath('/estudiantes', 'layout');
 }
 
-async function requireAssignedTeacher(pb: ServerPocketBase, courseId: string) {
+async function requireAssignedTeacher(pb: ServerPocketBase, courseId: string, structure: 'weeks' | 'modules' = 'weeks') {
   const user = pb.authStore.model;
   if (!user) throw new Error('No tienes permisos para administrar unidades');
   const course = await pb.collection('courses').getOne<Course>(courseId, {
     fields: 'id,teachers,organizationMode,sprintsEnabled',
   });
-  if (!teacherCanManageWeeks(course, { id: user.id, role: user.role })) {
+  const allowed = structure === 'modules'
+    ? (course.organizationMode === 'modulos_clases' || (course.organizationMode === 'semanal' && course.sprintsEnabled))
+      && teacherCanManageCourse(course, { id: user.id, role: user.role })
+    : teacherCanManageWeeks(course, { id: user.id, role: user.role });
+  if (!allowed) {
     throw new Error('No tienes permisos para administrar unidades de este curso');
   }
   return course;
@@ -64,8 +69,7 @@ async function courseWeeks(pb: ServerPocketBase, courseId: string) {
 export async function saveCourseModule(courseId: string, moduleId: string | undefined, formData: FormData) {
   const pb = await createServerClient();
   try {
-    const course = await requireAssignedTeacher(pb, courseId);
-    if (!course.sprintsEnabled) throw new Error('El curso no utiliza módulos.');
+    await requireAssignedTeacher(pb, courseId, 'modules');
     const number = Number(formData.get('number'));
     const title = String(formData.get('title') || '').trim();
     const assignment = String(formData.get('assignment') || '');

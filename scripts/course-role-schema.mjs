@@ -1,5 +1,5 @@
 import { COURSE_RULES } from './course-schema-rules.mjs';
-import { withSprintScope, WEEK_RULES, CLASS_RULES, ASSIGNMENT_RULES, DELIVERY_RULES, INQUIRY_RULES, INQUIRY_RESPONSE_RULES } from './weekly-schema.mjs';
+import { withClassModuleScope, withSprintScope, WEEK_RULES, CLASS_RULES, ASSIGNMENT_RULES, DELIVERY_RULES, INQUIRY_RULES, INQUIRY_RESPONSE_RULES } from './weekly-schema.mjs';
 import { withResourcePublicationFields, withScheduledPublicationFields } from './publication-fields.mjs';
 import { COURSE_CONTENT_RULES, LINK_RULES } from './course-content-schema.mjs';
 import { ASSIGNMENT_AI_CONFIG_RULES, AI_PREEVALUATION_RULES } from './ai-preevaluation-schema.mjs';
@@ -41,8 +41,11 @@ export async function applyCourseRoleRules(pb) {
       if (error?.status === 404) continue;
       throw error;
     }
+    let scopedRules = rules;
+    if (name === 'course_weeks') scopedRules = withSprintScope(rules, collection.fields || []);
+    if (name === 'classes') scopedRules = withClassModuleScope(rules, collection.fields || []);
     await pb.collections.update(collection.id, {
-      ...(name === 'course_weeks' ? withSprintScope(rules, collection.fields || []) : rules),
+      ...scopedRules,
       ...(name === 'links' ? { fields: withResourcePublicationFields(collection.fields) } : {}),
     });
     updatedCollections.push(name);

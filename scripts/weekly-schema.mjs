@@ -148,6 +148,22 @@ function weekFields(coursesId) {
   ];
 }
 
+export function withClassModuleScope(rules, fields) {
+  if (!fields.some(field => field.name === 'module')) return rules;
+  const sameCourse = '(module = "" || module.course.id = course.id)';
+  const direct = 'course.organizationMode = "modulos_clases"';
+  const createScope = `((${direct} && module != "") || (course.organizationMode != "modulos_clases" && module = ""))`;
+  function protect(rule, scope) {
+    if (rule == null) return null;
+    return [rule, sameCourse, scope].filter(Boolean).map(part => `(${part})`).join(' && ');
+  }
+  return {
+    ...rules,
+    createRule: protect(rules.createRule, createScope),
+    updateRule: protect(rules.updateRule, `(@request.body.module:changed = false || ${direct})`),
+  };
+}
+
 export function withSprintScope(rules, fields) {
   if (!fields.some(field => field.name === 'module')) return rules;
   const scope = '(module = "" || module.course.id = course.id)';
@@ -193,7 +209,7 @@ async function ensureWeekRelation(pb, collectionName, weeks, rules) {
     cascadeDelete: false,
     maxSelect: 1,
   });
-  return pb.collections.update(collection.id, rules);
+  return pb.collections.update(collection.id, collectionName === 'classes' ? withClassModuleScope(rules, collection.fields) : rules);
 }
 
 export async function applyWeeklySchema(pb) {
