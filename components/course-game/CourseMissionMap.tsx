@@ -48,6 +48,8 @@ const stateLabels: Record<GameMission['state'], string> = {
   available: 'Por explorar', pending: 'Entrega registrada', resubmitted: 'Reenviado · en revisión',
   correction_requested: 'Una nueva oportunidad', approved: 'Misión completada', rejected: 'Evaluado · desaprobado',
 };
+const WORKSHOP_PERSON_IDS = Object.keys(WORKSHOP_PEOPLE) as WorkshopPerson[];
+
 function displayDate(value: string) {
   if (!value || !Number.isFinite(Date.parse(value))) return 'A tu ritmo';
   return new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(value));
@@ -230,7 +232,7 @@ export default function CourseMissionMap({ game: initialGame, character, tutoria
         </button>}
         {!inside && <button type="button" className={styles.nodoEntrance} style={{left:(NODO_REAR_ENTRANCE.x-NODO_STAIRS_WIDTH/2)/mapWidth*100+'%',top:(NODO_REAR_ENTRANCE.y-8)/mapHeight*100+'%',width:NODO_STAIRS_WIDTH/mapWidth*100+'%',height:20/mapHeight*100+'%'}} aria-label="Entrar por detrás al Nodo Tecnológico Catamarca" onClick={() => walkToEntrance(NODO_REAR_ENTRANCE)} />}
         {!inside && character && GAME_BENCHES.map((bench,index)=><button key={bench.id} type="button" className={styles.benchTouch} style={{left:bench.x/mapWidth*100+'%',top:(bench.y-3)/mapHeight*100+'%',width:bench.w/mapWidth*100+'%',height:(bench.h+6)/mapHeight*100+'%'}} disabled={Boolean(panel||tutorial)} aria-label={'Sentarse en el banco '+(index+1)} title="Caminar hasta el banco y sentarse" onClick={()=>walkToEntrance({...bench.approach,benchId:bench.id})}/>)}
-        {teacherWorkshop && inside && !inClass && wing===0 && (Object.keys(WORKSHOP_PEOPLE) as WorkshopPerson[]).map(id=>{const npc=WORKSHOP_PEOPLE[id];return <button key={id} className={workshopStyles.npc} style={{left:282/mapWidth*100+'%',top:npc.y/mapHeight*100+'%'}} disabled={Boolean(panel||tutorial)} aria-label={'Hablar con '+npc.name+' sobre el taller'} onClick={()=>walkToEntrance({x:252,y:npc.y,workshopNpc:id})}><CharacterPortrait character={npc.character} label={npc.name}/><span>{npc.name} · !</span></button>;})}
+        {teacherWorkshop && inside && !inClass && wing===0 && WORKSHOP_PERSON_IDS.map(id=>{const npc=WORKSHOP_PEOPLE[id];return <button key={id} className={workshopStyles.npc} style={{left:282/mapWidth*100+'%',top:npc.y/mapHeight*100+'%'}} disabled={Boolean(panel||tutorial)} aria-label={'Hablar con '+npc.name+' sobre el taller'} onClick={()=>walkToEntrance({x:252,y:npc.y,workshopNpc:id})}><CharacterPortrait character={npc.character} label={npc.name}/><span>{npc.name} · !</span></button>;})}
         {sofiaActive && <button type="button" className={styles.sofiaNpc} disabled={Boolean(panel||tutorial)} style={{left:268/mapWidth*100+'%',top:(80-34)/mapHeight*100+'%',width:24/mapWidth*100+'%'}} aria-label="Hablar con Sofía sobre su examen" onClick={()=>{clearWalking();setPanel('sofia');}}><CharacterPortrait character={SOFIA} label="Sofía"/><span>Sofía · !</span></button>}
         {inClass && game.canPresent && <>
           <button type="button" className={styles.benchTouch} style={{left:TEACHER_SEAT.x/mapWidth*100+'%',top:TEACHER_SEAT.y/mapHeight*100+'%',width:TEACHER_SEAT.w/mapWidth*100+'%',height:TEACHER_SEAT.h/mapHeight*100+'%'}} disabled={Boolean(panel||tutorial)} aria-label="Sentarme en el escritorio docente" onClick={()=>walkToEntrance({...TEACHER_SEAT.approach,benchId:TEACHER_SEAT.id})}/>

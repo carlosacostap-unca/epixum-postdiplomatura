@@ -26,9 +26,9 @@ export function ExamRunner({ courseId, quizId, attemptId, questions, initialSele
   const [pending, startTransition] = useTransition();
   const [elapsed, setElapsed] = useState(0);
   const clock = useRef<number | null>(null);
-  const startedServerNow = useRef(serverNow);
+  const [initialServerNow] = useState(serverNow);
   const lastAutoSubmit = useRef(-Infinity);
-  const remaining = Math.max(0, Math.ceil((Date.parse(deadline) - startedServerNow.current - elapsed) / 1000));
+  const remaining = Math.max(0, Math.ceil((Date.parse(deadline) - initialServerNow - elapsed) / 1000));
 
   useEffect(() => {
     if (result) return;
