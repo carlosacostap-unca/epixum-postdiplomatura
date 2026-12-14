@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCourseReviews, getReviewAgenda } from './review-appointments-data';
 
-const mocks = vi.hoisted(() => ({ collection: vi.fn(), service: vi.fn(), course: vi.fn(), review: vi.fn(), people: vi.fn(), serviceCollection: vi.fn() }));
+const mocks = vi.hoisted(() => ({ collection: vi.fn(), service: vi.fn(), course: vi.fn(), review: vi.fn(), people: vi.fn(), serviceCollection: vi.fn(), meeting: vi.fn() }));
 vi.mock('./pocketbase-server', () => ({ createServerClient: async () => ({ collection: mocks.collection, filter: (value: string) => value, authStore: { record: { id: 'student' } } }) }));
 vi.mock('./pocketbase-service', () => ({ createServiceClient: mocks.service }));
 vi.mock('./review-appointments-service', () => ({ requireReviewCourse: mocks.course, ensureReviewAllocationKey: vi.fn().mockResolvedValue('server-only') }));
@@ -11,10 +11,11 @@ describe('privacidad de las notas en la agenda', () => {
     vi.clearAllMocks();
     mocks.course.mockResolvedValue({ id: 'course', teachers: ['privateTeacherId'], reviewsEnabled: true });
     mocks.review.mockResolvedValue({ id: 'review', course: 'course', publicationStatus: 'published' });
+    mocks.meeting.mockResolvedValue({ items: [{ block: 'block', url: 'https://meet.google.com/abc-defg-hij' }] });
     mocks.collection.mockImplementation((name: string) => ({
       getOne: mocks.review,
+      getList: name === 'review_block_meetings' ? mocks.meeting : undefined,
       getFullList: async () => name === 'review_booking_notes' ? [{ booking: 'booking', notes: 'Nota interna confidencial' }]
-        : name === 'review_block_meetings' ? [{ block: 'block', url: 'https://meet.google.com/abc-defg-hij' }, { block: 'other-block', url: 'https://meet.google.com/xyz-abcd-efg' }]
         : name === 'review_bookings' ? [{ id: 'booking', slot: 'own-slot', status: 'passed', student: 'student', feedback: 'Buen trabajo' }]
         : name === 'review_blocks' ? [{ id: 'block', active: true, teacher: 'privateTeacherId', startsAt: '2099-01-01T12:00:00Z', endsAt: '2099-01-01T13:00:00Z' }]
         : [{ id: 'own-slot', block: 'block', active: true, teacher: 'privateTeacherId', startsAt: '2020-01-01T12:00:00Z' }, { id: 'unassigned-slot', block: 'block', active: true, teacher: 'privateTeacherId', startsAt: '2099-01-01T12:15:00Z' }],
@@ -30,6 +31,24 @@ describe('privacidad de las notas en la agenda', () => {
     const data = await getReviewAgenda('course', 'review', 'teacher');
     expect(data.teacherNotes).toEqual({ booking: 'Nota interna confidencial' });
     expect(data.blocks[0].meetUrl).toBe('https://meet.google.com/abc-defg-hij');
+    expect(mocks.meeting).toHaveBeenCalledWith(1, 1, expect.objectContaining({ filter: 'block = {:block}', skipTotal: true }));
+  });
+  it('conserva la agenda y los demás enlaces si falla una sala', async () => {
+    const base = mocks.collection.getMockImplementation()!;
+    mocks.collection.mockImplementation((name: string) => name === 'review_blocks' ? {
+      getFullList: async () => [{ id: 'fallida', active: true }, { id: 'block', active: true }, { id: 'inactiva', active: false }],
+    } : base(name));
+    mocks.meeting.mockRejectedValueOnce({ status: 400 });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const data = await getReviewAgenda('course', 'review', 'teacher');
+      expect(mocks.meeting).toHaveBeenCalledTimes(2);
+      expect(data.unavailableMeetingBlocks).toEqual(['fallida']);
+      expect(data.blocks[1].meetUrl).toBe('https://meet.google.com/abc-defg-hij');
+      expect(data.bookings).toHaveLength(1);
+    } finally {
+      log.mockRestore();
+    }
   });
   it('no consulta ni serializa notas para los alumnos', async () => {
     const data = await getReviewAgenda('course', 'review', 'student');
@@ -48,6 +67,7 @@ describe('privacidad de las notas en la agenda', () => {
     expect(JSON.stringify(data)).not.toContain('privateTeacherId');
     expect(JSON.stringify(data)).not.toContain('unassigned-slot');
     expect(data.meetingLinks).toEqual({});
+    expect(mocks.meeting).not.toHaveBeenCalled();
     expect(JSON.stringify(data)).not.toContain('meet.google.com');
   });
   it('rechaza borradores antes de consultar notas o usar el cliente de servicio', async () => {
@@ -62,6 +82,7 @@ describe('privacidad de las notas en la agenda', () => {
       getFullList: async () => [{ id: 'booking', slot: 'own-slot', status: 'reserved', student: 'student' }],
     } : base(name));
     const data = await getReviewAgenda('course', 'review', 'student');
+    expect(mocks.meeting).toHaveBeenCalledTimes(1);
     expect(data.meetingLinks).toEqual({ booking: 'https://meet.google.com/abc-defg-hij' });
     expect(data.blocks[0].meetUrl).toBe('');
     expect(JSON.stringify(data)).not.toContain('https://meet.google.com/xyz-abcd-efg');

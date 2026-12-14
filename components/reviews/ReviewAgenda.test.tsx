@@ -77,6 +77,21 @@ describe('resultado y notas privadas del turno', () => {
   function contactAgenda(contact = { email: 'alumna@example.invalid', phone: '+54 9 383 400-0000' }) {
     return { ...editableAgenda(true), studentContacts: { student: contact } };
   }
+  it('evita sobrescribir una sala que no cargó y mantiene los turnos visibles', () => {
+    const agenda = { ...editableAgenda(false), unavailableMeetingBlocks: [futureBlock.id] };
+    render(<ReviewAgenda data={agenda} mode="teacher" />);
+    document.querySelectorAll('details').forEach(details => { details.open = true; });
+    expect(screen.getByText(/No se pudo cargar el enlace/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeDisabled();
+    expect(screen.queryByText('Configurar enlace de la sala')).not.toBeInTheDocument();
+    expect(screen.getByText('Libre')).toBeInTheDocument();
+  });
+  it('distingue la falla de una sala de un enlace todavía sin configurar', () => {
+    const agenda = { ...editableAgenda(true), unavailableMeetingBlocks: [futureBlock.id] };
+    render(<ReviewAgenda data={agenda} mode="student" />);
+    expect(screen.getByText(/No se pudo cargar el enlace/)).toBeInTheDocument();
+    expect(screen.queryByText(/El docente todavía no cargó/)).not.toBeInTheDocument();
+  });
   it('abre el alumno y sus contactos desde la tarjeta del turno reservado y permite cerrar', () => {
     render(<ReviewAgenda data={contactAgenda()} mode="teacher" />);
     document.querySelectorAll("details").forEach(details => { details.open = true; });

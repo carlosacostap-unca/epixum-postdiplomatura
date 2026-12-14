@@ -2,6 +2,7 @@ import 'server-only';
 import { createServerClient } from './pocketbase-server';
 import { createServiceClient } from './pocketbase-service';
 import { isPublicationVisible } from './publication';
+import { getErrorStatus } from './errors';
 import { ensureReviewAllocationKey, requireReviewCourse, type ReviewMode } from './review-appointments-service';
 import { ReviewError, type Review, type ReviewBlock, type ReviewSlot, type ReviewBooking, type ReviewBookingNote, type ReviewBlockMeeting } from './review-appointments';
 
@@ -39,12 +40,32 @@ export async function getReviewAgenda(courseId: string, reviewId: string, mode: 
   const service = await createServiceClient();
   if (mode === 'student') await ensureReviewAllocationKey(service, review.id);
   const filter = pb.filter('review = {:review}', { review: review.id });
-  const [blocks, slots, bookings, meetings] = await Promise.all([
+  const [blocks, slots, bookings] = await Promise.all([
     pb.collection('review_blocks').getFullList<ReviewBlock>({ filter, sort: 'startsAt' }),
     pb.collection('review_slots').getFullList<ReviewSlot>({ filter, sort: 'startsAt' }),
     pb.collection('review_bookings').getFullList<ReviewBooking>({ filter, sort: '-created,-id' }),
-    pb.collection('review_block_meetings').getFullList<ReviewBlockMeeting>({ filter: pb.filter('block.review = {:review}', { review: review.id }), fields: 'block,url' }),
   ]);
+  // Each block has at most one meeting. Filtering through block.review makes
+  // PocketBase evaluate its reservation access rule across the whole agenda.
+  const reservation = mode === 'student'
+    ? bookings.find(booking => booking.status === 'reserved' && booking.student === pb.authStore.record!.id)
+    : undefined;
+  const reservedBlock = reservation && slots.find(slot => slot.id === reservation.slot)?.block;
+  const meetingBlocks = blocks.filter(block => block.active && (mode === 'teacher' || block.id === reservedBlock));
+  const meetingByBlock = new Map<string, string>();
+  const unavailableMeetingBlocks: string[] = [];
+  await Promise.all(meetingBlocks.map(async block => {
+    try {
+      const { items } = await pb.collection('review_block_meetings').getList<ReviewBlockMeeting>(1, 1, {
+        filter: pb.filter('block = {:block}', { block: block.id }),
+        fields: 'block,url', skipTotal: true, signal: AbortSignal.timeout(5000),
+      });
+      if (items[0]) meetingByBlock.set(block.id, items[0].url);
+    } catch (error) {
+      unavailableMeetingBlocks.push(block.id);
+      console.error('No se pudo cargar la sala de revisión', { reviewId, blockId: block.id, status: getErrorStatus(error) });
+    }
+  }));
   // Private notes are fetched only with the assigned teacher's authenticated client.
   const notes = mode === 'teacher' ? await pb.collection('review_booking_notes').getFullList<ReviewBookingNote>({
     filter: pb.filter('booking.review = {:review}', { review: review.id }), fields: 'booking,notes',
@@ -60,10 +81,9 @@ export async function getReviewAgenda(courseId: string, reviewId: string, mode: 
   const now = Date.now();
   const availability = slots.map(slot => ({ ...slot, occupied: occupied.some(booking => booking.slot === slot.id) }));
   const ownSlots = new Set(bookings.map(booking => booking.slot));
-  const meetingByBlock = Object.fromEntries(meetings.map(meeting => [meeting.block, meeting.url]));
   const meetingLinks = Object.fromEntries(bookings.filter(booking => booking.status === 'reserved').flatMap(booking => {
     const slot = slots.find(slot => slot.id === booking.slot);
-    const url = slot && meetingByBlock[slot.block];
+    const url = slot && meetingByBlock.get(slot.block);
     return url ? [[booking.id, url]] : [];
   }));
   return {
@@ -73,13 +93,13 @@ export async function getReviewAgenda(courseId: string, reviewId: string, mode: 
       const lastSlot = blockSlots.at(-1);
       const lastFreeSlot = blockSlots.findLast(slot => !slot.occupied);
       return {
-        ...block, teacher: mode === 'teacher' ? block.teacher : '', meetUrl: mode === 'teacher' ? meetingByBlock[block.id] || '' : '',
+        ...block, teacher: mode === 'teacher' ? block.teacher : '', meetUrl: mode === 'teacher' ? meetingByBlock.get(block.id) || '' : '',
         lastSlotStart: lastSlot ? Date.parse(lastSlot.startsAt) : 0,
         lastFreeSlotStart: lastFreeSlot ? Date.parse(lastFreeSlot.startsAt) : 0,
       };
     }).filter(block => mode === 'teacher' || block.lastSlotStart > now),
     slots: mode === 'teacher' ? availability : availability.filter(slot => ownSlots.has(slot.id)).map(slot => ({ ...slot, teacher: '' })),
-    bookings, meetingLinks, ...(mode === 'teacher' ? { teacherNotes, studentContacts } : {}), names, now,
+    bookings, meetingLinks, unavailableMeetingBlocks, ...(mode === 'teacher' ? { teacherNotes, studentContacts } : {}), names, now,
     teachers: mode === 'teacher' ? (course.teachers || []).map(id => ({ id, name: names[id] || 'Docente' })) : [],
   };
 }
